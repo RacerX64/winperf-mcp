@@ -1,0 +1,30 @@
+# Build output
+build/
+install/
+out/
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.dll
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+compile_commands.json
+
+# Editors
+.vs/
+.vscode/*
+!.vscode/mcp.json
+!.vscode/extensions.json
+!.vscode/settings.json
+*.user
+
+# Traces and logs
+*.etl
+*.log
+*.tmogtrace

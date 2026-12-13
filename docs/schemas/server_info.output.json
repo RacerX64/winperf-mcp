@@ -1,0 +1,306 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "server_info"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "object"
+        },
+        "process": {
+          "type": "object"
+        },
+        "protocol": {
+          "type": "object"
+        },
+        "limits": {
+          "type": "object"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "active_tests": {
+          "type": "object",
+          "description": "Phase 11 (DESIGN D21): the active tests, which send network traffic and are off unless the owner started the server with their flag. A test that is off is absent from tools and from tools/list.",
+          "properties": {
+            "network_latency": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "true when the server was started with --enable-ping."
+                },
+                "public_target": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "configured",
+                        "not_configured"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Whether --ping-public gave a public address; null when the test is off. The address itself is never reported."
+                }
+              },
+              "required": [
+                "enabled",
+                "public_target"
+              ]
+            }
+          },
+          "required": [
+            "network_latency"
+          ]
+        },
+        "service": {
+          "type": "object",
+          "description": "Phase 6: the winperf-mcp service as this front-end finds it now. Absent with --no-service. When state is running, the other tools' calls go through the service (via_service true); otherwise they run in this process. On version_mismatch, version and build_id are the service's; compare them with server.version and server.build_id.",
+          "properties": {
+            "state": {
+              "enum": [
+                "running",
+                "absent",
+                "refused",
+                "wrong_session",
+                "unverified_owner",
+                "version_mismatch",
+                "broken"
+              ]
+            },
+            "pid": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "build_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "win_error": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The Windows error of the step that failed; 0 if none."
+            },
+            "token_write_restricted": {
+              "description": "Phase 13 (DESIGN D14): what the service found when it looked at its own token at its start. true: write-restricted. false: not (the service keeps running; --verify-install asks for one restart of Windows). null: no service answered, or it is another build, or it did not say.",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "process_events": {
+              "description": "Phase 7 (DESIGN D20): the service's process-event session, as the service reports it in its greeting now. null when the service sent none (an older service, or the service could not be reached). state running: the session delivers process starts and exits to the history; disabled: switched off (ProcessEvents is 0 or absent), history uses process snapshots; failed: switched on but not running, win_error and failed_step say why, and the service retries every 10 minutes.",
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "running",
+                        "disabled",
+                        "failed"
+                      ]
+                    },
+                    "session": {
+                      "const": "winperf-mcp-procevents",
+                      "description": "The ETW session's exact name (logman query -ets lists it while running)."
+                    },
+                    "since_utc": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the service entered this state."
+                    },
+                    "win_error": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "state failed: the Windows error; 0 otherwise."
+                    },
+                    "failed_step": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "state failed: the step that failed (StartTrace, EnableTraceEx2, OpenTrace, the consumer thread, ProcessTrace, the session query); null otherwise."
+                    },
+                    "unread": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Event versions this build does not read, seen since the service started, e.g. \"start (id 1) version 5: not read\". Such events are never read at guessed offsets; history uses process snapshots while they arrive."
+                    },
+                    "unread_more": {
+                      "type": "boolean",
+                      "description": "More unread versions were seen than listed."
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "session",
+                    "since_utc",
+                    "win_error",
+                    "failed_step",
+                    "unread",
+                    "unread_more"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "pid",
+            "version",
+            "build_id",
+            "win_error",
+            "token_write_restricted",
+            "process_events"
+          ]
+        }
+      },
+      "required": [
+        "server",
+        "process",
+        "protocol",
+        "limits",
+        "tools"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "type": "object",
+  "properties": {
+    "minutes_back": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 43200,
+      "default": 30,
+      "description": "How far back to read. Up to 1440 (24 hours); up to 43200 (30 days) at severity error or critical, or with event_ids or messages_of. Past the limit it is clamped and listed in clamped[]."
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "error",
+        "warning",
+        "info"
+      ],
+      "default": "warning",
+      "description": "This level and worse."
+    },
+    "logs": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "System",
+          "Application",
+          "Setup"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "default": [
+        "System",
+        "Application"
+      ]
+    },
+    "providers": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 127,
+        "pattern": "^[A-Za-z0-9 ._/-]+$"
+      },
+      "description": "Exact provider names (case-insensitive). Omit for all."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 20
+    },
+    "event_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535
+      },
+      "description": "Only these event ids, filtered by Windows itself; allows minutes_back up to 30 days."
+    },
+    "messages_of": {
+      "type": "object",
+      "properties": {
+        "log": {
+          "enum": [
+            "System",
+            "Application",
+            "Setup"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 127,
+          "pattern": "^[A-Za-z0-9 ._/-]+$"
+        },
+        "event_id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "log",
+        "provider",
+        "event_id"
+      ],
+      "additionalProperties": false,
+      "description": "One group's own messages, newest first, in messages (groups is then empty). Not with logs, providers or event_ids. Allows minutes_back up to 30 days; severity still applies (info for informational events)."
+    },
+    "max_messages": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 5,
+      "description": "With messages_of: the most rows on one page (identical messages folded into one row); fewer when the page reaches about 12 000 characters. Read on with cursor."
+    },
+    "fold": {
+      "type": "boolean",
+      "default": true,
+      "description": "With messages_of: fold identical messages into one row with a count (default). false lists each event in its own row."
+    },
+    "cursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 79,
+      "description": "With messages_of: continue after the page that returned this value as next_cursor. Opaque: pass it back unchanged, with the same messages_of."
+    }
+  },
+  "additionalProperties": false
+}

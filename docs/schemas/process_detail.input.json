@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "pid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "Sampling window in seconds. Out-of-range values are clamped and listed in clamped[]."
+    },
+    "top_threads": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 5
+    },
+    "include_thread_modules": {
+      "type": "boolean",
+      "default": false,
+      "description": "Resolve each listed thread's start address to a module name. Opens the target process with PROCESS_QUERY_INFORMATION and each listed thread, and asks Windows which mapped file contains the address (no process memory is read). Anti-cheat or security software may flag a process being opened this way. Default false."
+    },
+    "include_addresses": {
+      "type": "boolean",
+      "default": false,
+      "description": "One row per connection in endpoints, with local and remote IP addresses. Off by default: addresses show who this process talks to. Never resolved to host names."
+    },
+    "include_command_line": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add command_line and command_line_chars. Read with your own rights only, never by the elevated service, so the call runs without the service (via_service false). Unelevated, a process started by a service runs under the service's account and refuses the read. Command lines can contain passwords and tokens: quote only the part you need. Default false."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "pid"
+  ]
+}

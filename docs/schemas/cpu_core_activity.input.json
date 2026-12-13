@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 5,
+      "description": "Sampling window in seconds. Per-core figures over 1-2 s are noisy; the default is 5. Out-of-range values are clamped and listed in clamped[]."
+    },
+    "detail": {
+      "type": "string",
+      "enum": [
+        "summary",
+        "full"
+      ],
+      "default": "summary",
+      "description": "summary (default): the summary, one line per core class, the unparked processors and at most 8 notable rows; full: every logical processor."
+    }
+  },
+  "additionalProperties": false
+}

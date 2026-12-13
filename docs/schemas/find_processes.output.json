@@ -1,0 +1,223 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "find_processes"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "name_filter": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The name matched on (cut like Windows' process names when longer than 127 bytes)."
+            },
+            "cut": {
+              "type": "boolean"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when nothing matched; says that names include the extension when the name has none."
+            }
+          },
+          "required": [
+            "name",
+            "cut",
+            "note"
+          ]
+        },
+        "matches": {
+          "type": "integer",
+          "description": "Every running process with the name. More than rows_shown sets truncated."
+        },
+        "rows_shown": {
+          "type": "integer",
+          "description": "Rows given: at most 40, and fewer when the answer would pass 20 000 characters (at least one when there is a match)."
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string",
+                "description": "The process's file name, as Windows lists it."
+              },
+              "parent_pid": {
+                "type": "integer",
+                "description": "The parent's pid as Windows recorded it at the start; 0 for none."
+              },
+              "parent_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parent's file name; null when the parent has exited or its pid now belongs to a newer process."
+              },
+              "started_utc": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the process started."
+              },
+              "session": {
+                "type": "integer",
+                "description": "0 for services; the user's session otherwise."
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Services hosted in the process, at most 8."
+              },
+              "services_more": {
+                "type": "integer",
+                "description": "Services hosted beyond the 8 listed."
+              },
+              "private_ws_bytes": {
+                "type": "integer",
+                "description": "Private working set at the snapshot."
+              },
+              "is_foreground": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Owns the foreground window; null when the foreground window could not be read."
+              },
+              "is_self": {
+                "type": "boolean",
+                "description": "This server's own process."
+              }
+            },
+            "required": [
+              "pid",
+              "name",
+              "parent_pid",
+              "parent_name",
+              "started_utc",
+              "session",
+              "services",
+              "services_more",
+              "private_ws_bytes",
+              "is_foreground",
+              "is_self"
+            ]
+          },
+          "description": "Newest first; rows_shown of them."
+        }
+      },
+      "required": [
+        "name_filter",
+        "matches",
+        "rows_shown",
+        "processes"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

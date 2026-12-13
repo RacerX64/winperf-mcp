@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "Sampling window in seconds. Out-of-range values are clamped and listed in clamped[]."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 25,
+      "default": 10
+    },
+    "sort_by": {
+      "enum": [
+        "cpu",
+        "core_peg",
+        "memory",
+        "io",
+        "context_switches",
+        "gpu"
+      ],
+      "default": "cpu",
+      "description": "core_peg sorts by the busiest single thread: finds a process saturating one core at a low total. gpu sorts by the busiest GPU engine (gpu_pct)."
+    },
+    "group_by": {
+      "enum": [
+        "process",
+        "name"
+      ],
+      "default": "process",
+      "description": "name merges processes with the same image name (e.g. all chrome.exe) into one row."
+    }
+  },
+  "additionalProperties": false
+}

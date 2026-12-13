@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "include_disabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "List entries that are turned off too."
+    },
+    "include_tasks": {
+      "type": "boolean",
+      "default": false,
+      "description": "Also scheduled tasks with a logon or boot trigger (about 0.3 s more)."
+    },
+    "include_arguments": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add each command's arguments. They can contain passwords or tokens: to compare one entry's command with a busy process, call startup_items again for that entry (entry) with include_arguments=true."
+    },
+    "entry": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "List only the entry whose entry field is exactly this (as an earlier call returned it). Use with include_arguments to see one command without the others."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 50,
+      "description": "Rows in items."
+    },
+    "include_versions": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add each shown entry's program version (file_version, file_version_parts, product_version, product_version_parts, product_name); to look up known problems for a release. Read only from files on local fixed drives. Default false."
+    }
+  },
+  "additionalProperties": false
+}

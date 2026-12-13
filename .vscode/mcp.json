@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "winperf": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/install/winperf-mcp.exe",
+      "args": ["--stdio", "--log-level", "debug", "--log-file", "${workspaceFolder}/install/winperf-mcp.log"]
+    }
+  }
+}

@@ -1,0 +1,846 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "cpu_core_activity"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "logical_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "physical_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cores": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Processor group (machines with more than 64 logical processors have several)."
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Logical processor number within the group."
+                  },
+                  "physical_core": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Index of the physical core this logical processor belongs to; two rows with the same value are hyper-threads of one core."
+                  },
+                  "efficiency_class": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Higher = a performance core, lower = an efficiency core; 0 on every row of a CPU whose cores are all alike."
+                  },
+                  "total_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Busy share of this logical processor."
+                  },
+                  "user_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "kernel_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Kernel-mode time, including DPC and interrupt time."
+                  },
+                  "dpc_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Deferred procedure calls: driver work queued from interrupts."
+                  },
+                  "interrupt_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Hardware interrupt handlers."
+                  },
+                  "interrupts_per_s": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dpcs_per_s": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "DPCs queued per second."
+                  },
+                  "c1_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Share of time in idle state C1 (null if the CPU does not report it)."
+                  },
+                  "c2_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "c3_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "perf_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Frequency against nominal: 100 = nominal, above = turbo, well below while busy suggests throttling."
+                  },
+                  "utility_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Busy time scaled by frequency (what Task Manager shows as utilisation)."
+                  },
+                  "parked": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Core parking at the end of the window: Windows has stopped scheduling on this processor. The load figures cover the whole window, so a row can be busy and parked."
+                  },
+                  "perf_limit_pct": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "% Performance Limit: the performance Windows says this processor can guarantee, as a % of nominal. Below 100 = limited by power policy, a power budget or heat (throttled)."
+                  },
+                  "perf_limit_flags": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Performance Limit Flags, raw: reasons the performance was limited (the bits are not documented)."
+                  }
+                },
+                "required": [
+                  "group",
+                  "number",
+                  "physical_core",
+                  "efficiency_class",
+                  "total_pct",
+                  "user_pct",
+                  "kernel_pct",
+                  "dpc_pct",
+                  "interrupt_pct",
+                  "interrupts_per_s",
+                  "dpcs_per_s",
+                  "c1_pct",
+                  "c2_pct",
+                  "c3_pct",
+                  "perf_pct",
+                  "utility_pct",
+                  "parked"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Every logical processor with detail=full; null in the default summary view."
+        },
+        "by_class": {
+          "type": "array",
+          "description": "Summary view: one entry per efficiency class, performance cores first.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "efficiency_class": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "logical_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean_total_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Mean busy share over this class's processors."
+              },
+              "max_total_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Busiest processor of this class."
+              },
+              "mean_perf_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Mean frequency, % of nominal (above 100 = turbo)."
+              },
+              "parked_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "throttled_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "efficiency_class",
+              "logical_count",
+              "parked_count",
+              "throttled_count"
+            ]
+          }
+        },
+        "unparked": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "group": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "numbers": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "required": [
+                  "group",
+                  "numbers"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Summary view: processors not parked at the end of the window, by group; null when parking is not known."
+        },
+        "notable": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "Summary view: at most 6 rows worth a look, each with why it is listed.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "why": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "busiest",
+                    "busy",
+                    "max_dpc",
+                    "max_interrupt",
+                    "throttled",
+                    "invalid"
+                  ]
+                }
+              },
+              "group": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Processor group (machines with more than 64 logical processors have several)."
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Logical processor number within the group."
+              },
+              "physical_core": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Index of the physical core this logical processor belongs to; two rows with the same value are hyper-threads of one core."
+              },
+              "efficiency_class": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Higher = a performance core, lower = an efficiency core; 0 on every row of a CPU whose cores are all alike."
+              },
+              "total_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Busy share of this logical processor."
+              },
+              "user_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kernel_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Kernel-mode time, including DPC and interrupt time."
+              },
+              "dpc_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Deferred procedure calls: driver work queued from interrupts."
+              },
+              "interrupt_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Hardware interrupt handlers."
+              },
+              "interrupts_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dpcs_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "DPCs queued per second."
+              },
+              "c1_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Share of time in idle state C1 (null if the CPU does not report it)."
+              },
+              "c2_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "c3_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perf_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frequency against nominal: 100 = nominal, above = turbo, well below while busy suggests throttling."
+              },
+              "utility_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Busy time scaled by frequency (what Task Manager shows as utilisation)."
+              },
+              "parked": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Core parking at the end of the window: Windows has stopped scheduling on this processor. The load figures cover the whole window, so a row can be busy and parked."
+              },
+              "perf_limit_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "% Performance Limit: the performance Windows says this processor can guarantee, as a % of nominal. Below 100 = limited by power policy, a power budget or heat (throttled)."
+              },
+              "perf_limit_flags": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Performance Limit Flags, raw: reasons the performance was limited (the bits are not documented)."
+              }
+            },
+            "required": [
+              "why",
+              "group",
+              "number",
+              "physical_core",
+              "efficiency_class",
+              "total_pct",
+              "user_pct",
+              "kernel_pct",
+              "dpc_pct",
+              "interrupt_pct",
+              "interrupts_per_s",
+              "dpcs_per_s",
+              "c1_pct",
+              "c2_pct",
+              "c3_pct",
+              "perf_pct",
+              "utility_pct",
+              "parked"
+            ]
+          }
+        },
+        "notable_omitted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Notable rows past the 8 shown."
+        },
+        "hybrid": {
+          "type": "boolean",
+          "description": "The CPU has cores of different efficiency classes (performance and efficiency cores)."
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "busiest": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "group": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pct": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "group",
+                    "number",
+                    "pct"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_dpc": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "group": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pct": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "group",
+                    "number",
+                    "pct"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_interrupt": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "group": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pct": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "group",
+                    "number",
+                    "pct"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "idle_residency_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Mean over processors of C1 + C2 + C3 time."
+            },
+            "nominal_mhz": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The processor's nominal (base) frequency, not the momentary clock."
+            },
+            "total_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Machine total from the same counters (_Total)."
+            },
+            "get_system_times_total_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Machine total from GetSystemTimes over the same window: a cross-check; the two agree within about 3 points over 2 s or more."
+            }
+          },
+          "required": [
+            "busiest",
+            "max_dpc",
+            "max_interrupt",
+            "idle_residency_pct",
+            "nominal_mhz",
+            "total_pct",
+            "get_system_times_total_pct"
+          ]
+        },
+        "driver_attribution": {
+          "type": "null",
+          "description": "Which drivers cause DPC and interrupt time: needs a kernel trace, not available in this version."
+        }
+      },
+      "required": [
+        "cores",
+        "hybrid",
+        "summary",
+        "driver_attribution"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

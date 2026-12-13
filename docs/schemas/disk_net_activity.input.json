@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "Sampling window in seconds. Out-of-range values are clamped and listed in clamped[]."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 8,
+      "description": "Rows in processes and endpoints_by_process."
+    },
+    "include_endpoints": {
+      "type": "boolean",
+      "default": true,
+      "description": "Count TCP and UDP endpoints and list established connections."
+    },
+    "include_addresses": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add local and remote IP addresses to each listed connection. Off by default: addresses show who this PC talks to."
+    }
+  },
+  "additionalProperties": false
+}

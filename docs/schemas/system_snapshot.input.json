@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 2,
+      "description": "Sampling window in seconds. Out-of-range values are clamped and listed in clamped[]."
+    }
+  },
+  "additionalProperties": false
+}

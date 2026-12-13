@@ -1,0 +1,88 @@
+{
+  "manifest_version": "0.3",
+  "name": "winperf-bundle-test-a",
+  "display_name": "winperf bundle test A",
+  "version": "0.12.1",
+  "description": "TEST ONLY, not a release. Read-only Windows performance diagnostics; this bundle carries its own copy of the program.",
+  "author": {
+    "name": "RacerX64"
+  },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/winperf-mcp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/winperf-mcp.exe",
+      "args": [
+        "--stdio"
+      ],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "server_info",
+      "description": "Identity, build and protocol details of this server."
+    },
+    {
+      "name": "system_snapshot",
+      "description": "CPU, memory, disk and network load at a glance."
+    },
+    {
+      "name": "top_processes",
+      "description": "The processes using the most CPU, memory or disk."
+    },
+    {
+      "name": "find_processes",
+      "description": "Find processes by name."
+    },
+    {
+      "name": "process_detail",
+      "description": "Details of one process."
+    },
+    {
+      "name": "cpu_core_activity",
+      "description": "Load per CPU core."
+    },
+    {
+      "name": "gpu_activity",
+      "description": "GPU load and memory."
+    },
+    {
+      "name": "disk_net_activity",
+      "description": "Disk and network activity."
+    },
+    {
+      "name": "recent_events",
+      "description": "Recent Windows events about crashes, hangs and hardware."
+    },
+    {
+      "name": "startup_items",
+      "description": "Programs that start with Windows."
+    },
+    {
+      "name": "services_overview",
+      "description": "Windows services and their state."
+    },
+    {
+      "name": "drive_health",
+      "description": "Drive health indicators."
+    },
+    {
+      "name": "wmi_activity",
+      "description": "Which programs are querying WMI."
+    },
+    {
+      "name": "history",
+      "description": "Recent history recorded by the optional background service."
+    },
+    {
+      "name": "network_latency",
+      "description": "Network latency to configured targets, when enabled."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  }
+}

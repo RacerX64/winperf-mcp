@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "minutes_back": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440,
+      "default": 60,
+      "description": "How far back to read the WMI-Activity log."
+    },
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 2,
+      "description": "Sampling window for each WmiPrvSE's CPU."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 10,
+      "description": "Rows in clients."
+    }
+  },
+  "additionalProperties": false
+}

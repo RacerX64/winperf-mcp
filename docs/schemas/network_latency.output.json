@@ -1,0 +1,312 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "network_latency"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How long the requests took, from the first to the last."
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "const": "ipv4"
+        },
+        "public_target": {
+          "enum": [
+            "configured",
+            "not_configured"
+          ]
+        },
+        "same_gateway": {
+          "type": "boolean",
+          "description": "Two or more tested interfaces reach the same gateway (the address is compared, never shown)."
+        },
+        "interfaces": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "alias": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "medium": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "wired",
+                      "wireless",
+                      "other"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "link_mbps": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "preferred": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tied": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "enum": [
+                        "gateway",
+                        "public"
+                      ],
+                      "description": "gateway: the interface's default gateway. public: the address the owner configured with --ping-public, never named here."
+                    },
+                    "status": {
+                      "enum": [
+                        "ok",
+                        "partial_loss",
+                        "no_reply",
+                        "no_gateway",
+                        "no_route"
+                      ],
+                      "description": "ok: every request answered. partial_loss: some lost. no_reply: none answered. no_gateway: the interface's default route has no gateway. no_route: no request could be sent from this interface to this target (degraded[] says why)."
+                    },
+                    "sent": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "received": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Requests answered by the target itself with success."
+                    },
+                    "loss_pct": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "min_ms": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "median_ms": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "max_ms": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "no_reply": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "description": "The lost requests by reason: timed_out, dest_host_unreachable and the other ICMP status names; other_address (a reply from another address); call_failed."
+                    }
+                  },
+                  "required": [
+                    "target",
+                    "status",
+                    "sent",
+                    "received",
+                    "loss_pct",
+                    "min_ms",
+                    "median_ms",
+                    "max_ms",
+                    "no_reply"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "alias",
+              "medium",
+              "link_mbps",
+              "preferred",
+              "tied",
+              "targets"
+            ]
+          }
+        },
+        "interfaces_not_tested": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Interfaces with an IPv4 default route beyond the 4 tested."
+        },
+        "request_timeout_ms": {
+          "const": 1000
+        },
+        "interval_ms": {
+          "const": 200
+        },
+        "deadline_reached": {
+          "type": "boolean",
+          "description": "The 10 s limit for the whole call stopped it early; not_sent says how many requests it left out."
+        },
+        "not_sent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "family",
+        "public_target",
+        "same_gateway",
+        "interfaces",
+        "interfaces_not_tested",
+        "request_timeout_ms",
+        "interval_ms",
+        "deadline_reached",
+        "not_sent"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

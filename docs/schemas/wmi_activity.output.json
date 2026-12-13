@@ -1,0 +1,285 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "wmi_activity"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cpu_pct_of_one_core": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "private_ws_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "provider_loads": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "providers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Provider name (DLL file name), from event 5857 since this process started."
+              }
+            },
+            "required": [
+              "pid",
+              "providers"
+            ]
+          }
+        },
+        "hosts_cpu_pct_of_one_core": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "host_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The running process with this pid, if it existed at the first event."
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "failures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "subscriptions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "first_utc": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "newest_utc": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "newest_result": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sample_operation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Text from other software; quoted values replaced by '...'."
+              },
+              "user": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "pid",
+              "name",
+              "failures",
+              "subscriptions"
+            ]
+          }
+        },
+        "client_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minutes_back": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events_scanned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events_by_id": {
+          "type": "object",
+          "properties": {
+            "5857": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "5858": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "5859": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "5860": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "5861": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "required": [
+        "hosts",
+        "clients"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

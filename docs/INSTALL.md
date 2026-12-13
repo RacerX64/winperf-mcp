@@ -1,0 +1,371 @@
+# Installing, updating and removing winperf-mcp
+
+This guide is for someone installing winperf-mcp on their own PC. For what the program is and
+whether you want it, start at the [README](../README.md). For what it reads and where answers
+go, see [PRIVACY.md](../PRIVACY.md).
+
+Contents: [Before you start](#1-before-you-start) |
+[Download and check](#2-download-and-check) |
+[Smart App Control and SmartScreen](#3-smart-app-control-and-smartscreen) |
+[Install](#4-install-the-six-screens) |
+[Results that are not a plain INSTALLED](#5-results-that-are-not-a-plain-installed) |
+[Connect your AI app, and the skill](#6-connect-your-ai-app) |
+[Switch between the two installs](#7-switch-between-the-two-installs) |
+[Update](#8-update) | [Uninstall](#9-uninstall) |
+[Silent install, for scripts](#10-silent-install-for-scripts) |
+[What the two installs can and cannot do](#11-what-the-two-installs-can-and-cannot-do) |
+[When something is not as described](#12-when-something-is-not-as-described)
+
+## 1. Before you start
+
+- **Windows 11, 64-bit (x64).** Nothing else has been tested.
+- **An AI app that can start a local program** (a "local MCP server"). The installer sets up
+  Claude desktop and Antigravity for you; another app can be set up by hand (section 6).
+- **Close your AI app completely first**, also from the icons near the clock. A running app
+  rewrites its own settings file, and the installer will not change a file an app is writing.
+
+What the installer never does:
+
+- It never runs with administrator rights, and stops if it is started with them. If you choose
+  the background service, Windows asks for an administrator once, for that one step, after
+  you have seen the complete list of changes.
+- It downloads nothing and contacts no server, now or later. Neither does the program,
+  unless you switch on its one optional network test.
+- It changes no Windows setting and nothing in your antivirus.
+
+## 2. Download and check
+
+The [latest release](../../../releases/latest) has:
+
+- `winperf-mcp-setup-<version>.exe`, the installer;
+- `winperf-diagnostics-skill.zip`, an optional skill for your assistant (section 6);
+- `SHA256SUMS.txt`, the SHA-256 of each file.
+
+**Check the download.** In PowerShell, in the folder you downloaded to:
+
+```
+Get-FileHash .\winperf-mcp-setup-<version>.exe -Algorithm SHA256
+```
+
+The long value it prints must be the one beside that file's name in `SHA256SUMS.txt`, in
+capitals or not: PowerShell prints capitals, the file has small letters.
+
+**Check the signature.** In File Explorer: right-click the installer, Properties, Digital
+Signatures. The author signs as an individual, so the signer is a person's name, not a
+company's and not the name of the GitHub account. The notes of each release name the publisher
+that Windows should show. The checksum catches a bad download; the name catches another
+signer. If the name is different, or there is no signature, do not run the file.
+
+## 3. Smart App Control and SmartScreen
+
+The signed installer runs where Smart App Control is on, and Smart App Control is never turned
+off to install this. Do not turn it off, and do not add an exclusion to your antivirus.
+
+If Windows blocks the file or warns you about it, that is not expected: stop, do not look for
+a way round it, and [open an issue](../../../issues) saying what Windows showed, word for word.
+
+## 4. Install: the six screens
+
+Start the installer normally, by double-clicking it. Not "Run as administrator": started that
+way it says "winperf-mcp Setup cannot continue as administrator", changes nothing and ends.
+
+**Screen 1, "winperf-mcp <version>".** What the program is and what the installer does. It
+also names the publisher.
+
+**Screen 2, "Which install?"** Two choices. You can change your mind later by running the
+installer again.
+
+- **"For my AI assistant only - no administrator rights needed."** In the installer's words:
+  "The assistant starts the program when it has a question and the program ends with it. It
+  sees what your own account can see. It cannot look back in time. Of programs that belong to
+  Windows itself it sees that they run and how busy they are, not their file, version or
+  other details."
+- **"With the background service - Windows asks for an administrator once."** "Everything
+  above, and a small service that runs all the time. It keeps the last hour of measurements
+  in memory, so the assistant can answer "what happened ten minutes ago?", and it can read
+  more about programs that belong to Windows itself: most of them, not all. Windows protects
+  some of its own even from the service. Of another person's programs, when two people are
+  signed in, it opens none. Its look back in time covers them like every program: their names
+  and how busy they were, and, if you tick the recording option, when each started and
+  stopped."
+
+Each choice also has a short line on what it adds to your PC. The complete list is on screen 5
+and in the [README](../README.md#the-two-installs); section 11 says what each install can do.
+
+**Screen 3, "The background service"** (only if you chose it). It shows who may use the
+service: the person signed in now, and Windows itself; "Nobody else on this PC, and nothing
+from the network." If an administrator types their password for you, the service is still set
+up for you, not for the administrator.
+
+One option, **"Record when programs start and stop (optional)"**:
+
+- Ticked, the service keeps the file name of every program that starts or stops (for example
+  `setup.exe`; never its folder, its command line or a document's name), in memory only, and
+  Windows gets one real-time event session and one permission for the service to run it. In
+  the installer's words: "That means every program on this PC, including those of another
+  person who is signed in at the same time."
+- Empty, none of that is kept or added. The cost, in the installer's words: "when the
+  assistant looks back in time, it sees programs only at the moments the service takes a
+  sample, every 10 to 30 seconds. A program that started and finished between two samples -
+  an updater, a script, an installer's helper - will be missing from the answer."
+
+You can switch this later without reinstalling, from an administrator terminal:
+`winperf-mcp.exe --process-events on` (or `off`).
+
+**Screen 4, "Tell your AI apps about winperf-mcp".** Each app ticked gets one entry added to
+its own settings file, named `winperf`, and nothing else; a backup of the file is made beside
+it first. An app is ticked when it can be set up right now; untick it to leave that app alone.
+Under each app the screen says why, for example:
+
+- "Not found on this PC."
+- "... is running. It rewrites its own settings file, so close it completely (also from the
+  icons near the clock), then press Check again."
+- "There is already an entry named winperf that this installer did not write. It is left
+  exactly as it is."
+- "Already set up. Nothing to do."
+
+The same screen tells you about the program's log: each time an AI app starts the program, it
+writes a few lines to `logs\frontend.log` in the folder `winperf-mcp` under your account's
+`AppData\Local`: when it started, its settings, and the name and options of each question the
+assistant asked, never an answer. To turn the log off, add `--no-log-file` after `--stdio` in
+the app's entry after installing.
+
+**Screen 5, "What will change".** "NOTHING HAS BEEN CHANGED YET. THIS IS THE COMPLETE LIST."
+Every line has its undo. Read it; then press Install.
+
+If you chose the service, Windows now asks for an administrator. Before you answer, look at
+the prompt. It should name `winperf-mcp.exe` and, under "Show more details", the copy in your
+account's `Programs\winperf-mcp` folder; and it should say "Verified publisher" with the same
+name as the installer's own signature. If it says the publisher is unknown, or names any
+other program or place, choose No.
+
+**Screen 6, "Result".** The first line says how it ended; a plain `INSTALLED` means everything
+you asked for was done. Below it: what was done, a read-only check of the install, what to do
+next, and three things for later (where the program is, how to remove it, and the commands
+for a diagnostics file and for repeating the check).
+
+**[Copy this text]** copies the result with your account's and your PC's names left out. Text
+you select and copy yourself is as the screen shows it, names included.
+
+Then close the installer, start your AI app, and ask it something (section 6).
+
+## 5. Results that are not a plain INSTALLED
+
+| The first line | What it means | What to do |
+|---|---|---|
+| `INSTALLED - NO AI APP WAS SET UP` | the program is installed; no app was ticked or could be set up | set an app up by hand (section 6), or run the installer again with the app closed |
+| `INSTALLED - ONE APP'S ENTRY WAS LEFT AS IT IS` | you changed the kind of install and unticked an app whose entry points at the old place; that entry no longer works | run the installer again with the app ticked |
+| `INSTALLED - RESTART WINDOWS ONCE` | the service is installed; one of its restrictions comes into force at the next restart | restart Windows once, then repeat the check (the command is on the screen) |
+| `INSTALLED, WITH A PROBLEM` | the program is installed, but the installer's own check reported a failure | make a diagnostics file (the command is on the screen) and open an issue |
+| `NOT FINISHED - CHOOSE WHAT TO KEEP` | on a first install with the service, Windows' prompt was answered No. Nothing is in Program Files; the program was unpacked for your account only | choose "Keep the install for my AI assistant only" or "Remove what was just installed" |
+| `NOT FINISHED` | the service step was refused or failed; the screen says which, and the state of the PC now | run the installer again |
+| `REMOVED WHAT WAS JUST INSTALLED` | you chose to remove after a No; the PC is as it was | nothing; run the installer again when you want to |
+| "winperf-mcp Setup cannot continue as administrator" | the installer was started with administrator rights | close it and start it normally |
+
+Every `NOT FINISHED` screen has a part headed THE STATE OF THIS PC NOW. It is written to be
+true whatever happened: read it before you do anything else.
+
+## 6. Connect your AI app
+
+**Claude desktop and Antigravity** are set up by the installer when they are ticked on screen
+4. Close the app completely and start it again; then ask, for example:
+
+> Use winperf to show what is using my PC right now.
+
+**To set one up later, or take the entry out**, from PowerShell (the result screen shows the
+program's full path under FOR LATER):
+
+```
+winperf-mcp.exe --list-clients
+winperf-mcp.exe --register-client claude-desktop
+winperf-mcp.exe --register-client antigravity
+winperf-mcp.exe --unregister-client claude-desktop
+```
+
+`--list-clients` shows where each app's file is and whether it is set up. A registration
+makes a backup first, adds one entry, and never removes an entry it did not write.
+
+**Another AI app.** In the app's own settings for local MCP servers, add a server named
+`winperf`, with the program's full path as the command and `--stdio` as its one argument. The
+installer says of ChatGPT desktop that it "has not been confirmed to work with this program".
+
+**Does it work?** Ask the assistant to call `server_info`. Its answer names the version and,
+under `service`, whether the background service is there.
+
+### The skill (optional): better answers in Claude
+
+Each release has `winperf-diagnostics-skill.zip`. The skill tells the assistant which winperf
+tools to use for which question, how to read the results and what they cannot show, so that it
+measures before it answers. Without it, an assistant sometimes answers a general question
+("my internet feels slow") from general knowledge and measures nothing. The installer does not
+add the skill; you do, once:
+
+1. In Claude, open Customize, then Skills.
+2. Upload the file `winperf-diagnostics-skill.zip` as you downloaded it; do not unpack it.
+   (The exact names of the buttons are not given here yet: they are read off Claude's screens
+   when the release is tested, and added then. Anthropic's own article has the current steps:
+   [Use skills in Claude](https://support.claude.com/en/articles/12512180).)
+3. The skill then appears in your list of skills with a switch. To stop using it, switch it
+   off or remove it from that list.
+
+If your plan or organisation does not allow adding a skill, winperf still works: begin your
+question with "Use winperf to ...". The same goes for an AI app that has no skills.
+
+## 7. Switch between the two installs
+
+Run the installer again and make the other choice on screen 2. Screen 5 lists exactly what
+changes.
+
+- **Adding the service:** Windows asks for an administrator once. The copy in your account's
+  folder is replaced by one copy in Program Files, and your AI apps' entries are moved to it,
+  with any options you added.
+- **Going back to "For my AI assistant only":** Windows asks once, to remove the service. The
+  program that removes it cannot delete its own file while it runs: it renames itself, and
+  Windows deletes that one file and its folder at the next restart.
+
+## 8. Update
+
+**There is no update check and no self-update.** The program and the installer contact no
+server (the program's one optional network test, if you switch it on, sends a ping and
+nothing else), so neither can know that a newer version exists. That is deliberate: it is the same
+rule that lets you check what is sent: nothing, or with the test on, pings.
+
+- **To hear of a new version:** on the repository's page on GitHub, choose Watch, then Custom,
+  then tick Releases.
+- **To update:** close your AI apps, download the newer installer, check it as in section 2,
+  and run it over the old install. There is nothing to remove first. Your choice of install,
+  your AI apps' entries and any options you added to them are kept. With the service, Windows
+  asks for an administrator once, because the service's file is replaced.
+
+## 9. Uninstall
+
+Windows Settings, Apps, Installed apps, winperf-mcp, Uninstall. Start it normally: like the
+installer, the uninstaller refuses to run with administrator rights. Close your AI apps first.
+
+It shows what it will remove before it removes anything. With the service, Windows asks for an
+administrator once.
+
+The result's first line says how it went:
+
+| First line | What it means |
+|---|---|
+| `REMOVED` | nothing of the program is left |
+| `REMOVED, WITH n THING(S) FOR YOU TO KNOW` | everything that should go is gone; the result lists what was kept on purpose, or the one file that goes at the next restart |
+| `NOT ALL REMOVED - n THING(S) COULD NOT BE REMOVED` | something that should have gone is still there; it comes first in the result, with what to do. The uninstaller itself is gone |
+| `NOT FINISHED` | the service was not removed, and the uninstaller is still there so that you can run it again |
+
+Under the first line the result has up to three parts, always in this order, each left out
+when it is empty. **Read it to its end.**
+
+| A part of the result, and what is in it | What it means | What to do |
+|---|---|---|
+| **`COULD NOT BE REMOVED`** | | |
+| `ONE FILE COULD NOT BE REMOVED` | the service is gone, but Windows could not be asked to delete its program; the folder in Program Files is still there | delete that folder yourself, as administrator |
+| a line beginning `LEFT:` | something in your account could not be removed; the line says what, with Windows' error number where there is one | the sentence under the line says what to do. For a log it is usually an AI app that still has the file open: close your AI apps, then delete the folder the sentence names |
+| **`KEPT ON PURPOSE`** | | |
+| `KEPT: AN ENTRY THAT IS YOURS` | by design: an AI app's entry named `winperf` whose command you pointed at something else was not touched | remove it yourself if you want: the app's own control first (Claude desktop offers "Remove server"; Antigravity has Delete in its list of MCP servers), else the file steps the result gives |
+| `KEPT: its data folder ..., which holds n item(s) this program did not create` | by design: a file that is not this program's is in its folder, so the folder was left alone | what is in it is yours; delete the folder the result names if you do not want it |
+| **`ONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS`** | by design, with the service: the program that removed the service renamed itself, and Windows deletes it and its folder at the next restart | restart when it suits you |
+
+`NOT FINISHED` has two causes, and the result says which: Windows' prompt was answered No, or
+the administrator step ended with an error and the service is still installed. In both, what
+belongs to your account was removed, and the service and the uninstaller are still there: run
+Uninstall again.
+
+What is never removed, because it is not this program's: Windows' own System log, which
+records that a service was installed, started and stopped, as it does for every service; and
+your AI apps' own logs.
+
+## 10. Silent install, for scripts
+
+```
+winperf-mcp-setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /MODE=frontend /CLIENTS=claude-desktop /RESULT=C:\some\folder\result.txt
+```
+
+- **Pass both `/VERYSILENT` and `/SUPPRESSMSGBOXES`.** With the first alone, none of the
+  installer's own windows appears, but on a real file error the installer's engine (Inno
+  Setup) can still show its own error box and wait for a click.
+- `/MODE=frontend` or `/MODE=service`. A silent install with the service still shows Windows'
+  administrator prompt. If that prompt is answered No on a first install, a silent install
+  cannot ask what to keep: it keeps the install for the AI assistant only, and says so.
+- `/PROCESSEVENTS=on` or `off` (with the service).
+- `/CLIENTS=` a comma list of `claude-desktop` and `antigravity`, or `none`. A silent install
+  edits only the apps named here; nothing is ticked for it.
+- `/RESULT=` a file that receives the text of the last screen, and `/LOG=` for Setup's own log.
+- Do not start it elevated: it refuses.
+
+**The first line of the `/RESULT` file is the answer.** The exit code summarises it, in a
+silent run only:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | a finished result: `INSTALLED`, `INSTALLED - NO AI APP WAS SET UP`, `INSTALLED - ONE APP'S ENTRY WAS LEFT AS IT IS`, or `INSTALLED - RESTART WINDOWS ONCE` |
+| 20 | every other result where Setup ran to its end: any `NOT FINISHED`, `INSTALLED, WITH A PROBLEM`, `REMOVED WHAT WAS JUST INSTALLED` |
+| 1 | started with administrator rights: refused, nothing changed |
+| any other non-zero | Setup stopped before its end with a code of its own (for example 7: it could not go on before unpacking) |
+
+Treat any non-zero code, also one not listed here, as "did not end as asked", and read the
+first line. In a run with windows the exit code is not a result: the screen and the `/RESULT`
+file are.
+
+**The uninstaller** is `unins000.exe` in `Programs\winperf-mcp` under your account's
+`AppData\Local`, and takes `/VERYSILENT /SUPPRESSMSGBOXES`, `/RESULT=` and `/LOG=`. It starts a
+copy of itself to do the work, so wait for the `/RESULT` file, which is written last, not for
+the program you started. Its exit code is 1 for `NOT FINISHED` and for a refusal, and 0
+whenever it ran to its end. **So the exit code does not tell a clean removal from one with
+something left: the first line does.** `NOT ALL REMOVED` ends with 0.
+
+## 11. What the two installs can and cannot do
+
+Each row is measured: a script kept in the repository (`tests\oracle\compare_installs.ps1`)
+calls every tool once in each state and counts, for every field of every answer, how often it
+held a value and how often it was empty. It writes counts only. The numbers below are taken
+from the release's own files on a test PC; a row that cannot be measured says "by design".
+
+**The numbers are not in this page yet: measured on the release's own files at the gate;
+numbers follow.**
+
+| | For my AI assistant only | With the background service | How it is measured |
+|---|---|---|---|
+| Which tools answer | all but `history` | all | one call each |
+| Where an answer is produced | the program, with your account's rights | the service, except `server_info`, `startup_items` and anything asked for with your own rights (command lines, service arguments) | each answer says so (`via_service`) |
+| The last hour (`history`) | no | yes | the call |
+| Exactly which programs started and stopped | no | only with "Record when programs start and stop" | the call, in each of the three states |
+| Facts about programs that belong to Windows itself (path, version, priority and more) | fewer | more, not all: Windows protects some of its own programs from the service too | how many of a fixed set of facts are empty, for four kinds of program |
+| Services whose configuration can be read | fewer | more | the count the tool itself reports |
+| Everything else: processor, memory, graphics card, disk, network, events, drives, startup items | the same | the same | no field that is empty in one state only |
+| Another person's programs when two people are signed in | listed by name, with processor use, memory and threads, as Windows lets any account see; nothing that needs a program opened | the same for the present moment: the service opens none of them. The last hour (`history`) covers them like every program: names and how busy they were, and with "Record when programs start and stop" when each started and stopped and how it ended | by design; `history` leaving them out is the first candidate after this release |
+| Needs an administrator | no | once, at install | the installer |
+| Runs when no AI app is open | no | yes | the list of running programs after a restart |
+| Time for a first answer after starting | measured | measured | the tool's own cost figure, three calls |
+
+## 12. When something is not as described
+
+**The assistant answers without measuring.** Begin the question with "Use winperf to ...", or
+add the skill (section 6).
+
+**The assistant says `history` is not available.** The message says why and what to do. The
+common one: "history needs the background service, which is not installed or not started on
+this PC. Run the winperf-mcp installer and choose "With the background service". The other
+tools work without it." That is not a fault: it is the install you chose.
+
+**"Use winperf" finds no such tool.** The app was not set up, or was running while the
+installer ran. Close it completely, run `winperf-mcp.exe --list-clients`, and register it
+(section 6).
+
+**To check the install**, read-only, changing nothing:
+
+```
+winperf-mcp.exe --verify-install
+```
+
+Each line begins `ok` or `FAIL` and says what was looked at.
+
+**To report a problem**, make a diagnostics file. The result screen shows the exact command;
+it is `winperf-mcp.exe --diagnostics` followed by a new file's name. The file is made to be
+attached to a report: versions, the state of the install and the end of the logs, with names,
+folders and addresses left out. Nothing is sent: you read the file, then attach it to an
+[issue](../../../issues). Issues are public: take out anything you do not want public, from
+the file, from your question and from the answer you quote.
+
+**A security problem** is not reported in an issue: see [SECURITY.md](../SECURITY.md).

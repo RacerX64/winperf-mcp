@@ -1,0 +1,931 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "history"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "io",
+            "memory",
+            "processes"
+          ]
+        },
+        "minutes_back": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bucket_width_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Each bucket's width: the period divided by buckets. A width, not a duration: nothing in the answer lasted this long because a bucket is this wide. For when a process started or exited, use metric=processes and its events. (bucket_seconds before schema_version 4.)"
+        },
+        "sample_seconds": {
+          "const": 1,
+          "description": "System readings: one a second."
+        },
+        "process_sample_seconds": {
+          "type": "integer",
+          "enum": [
+            10,
+            15,
+            20,
+            30
+          ],
+          "description": "The process snapshot interval in use now; the service lengthens it if its own cost would exceed 0.1% of one core."
+        },
+        "oldest_utc": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "newest_utc": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverage_pct": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Share of the period with system readings that have rates."
+        },
+        "buckets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "samples": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "System readings (one a second) with a rate in this bucket; 0 means no data, and the figures are null."
+              },
+              "process_samples": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Process snapshots with rates in this bucket."
+              },
+              "cpu_pct_total_avg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Share of all logical processors, 0-100."
+              },
+              "cpu_pct_total_max": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cpu_kernel_pct_avg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "metric=cpu."
+              },
+              "top": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "pid": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "cpu_pct_of_one_core_avg": {
+                      "type": "number",
+                      "description": "metric=cpu: average over the snapshots in which it was in the top list."
+                    },
+                    "cpu_pct_of_one_core_max": {
+                      "type": "number"
+                    },
+                    "read_bytes_per_s_avg": {
+                      "type": "number",
+                      "description": "metric=io."
+                    },
+                    "write_bytes_per_s_avg": {
+                      "type": "number"
+                    },
+                    "samples_in_top": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Snapshots in this bucket in which it was among the top processes; below fifth place no figure is kept."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "pid",
+                    "samples_in_top"
+                  ]
+                },
+                "description": "metric=cpu or io, largest first."
+              },
+              "available_bytes_min": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "metric=memory."
+              },
+              "available_bytes_avg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commit_bytes_max": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commit_limit_bytes": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "starts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "metric=processes: every process start seen in this bucket, listed in events or not."
+              },
+              "exits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "metric=processes: every exit, counted in the bucket of the first snapshot without the process."
+              },
+              "counts_exact": {
+                "type": "boolean",
+                "description": "metric=processes: true when this bucket's starts and exits are exact: no period in process_events.periods overlaps it, it ends no later than process_events.complete_through_utc (or, when that is null, last_cross_check_utc), it lies after the service started, and within the events' reach (oldest_event_utc). Otherwise the counts come at least partly from snapshots and miss processes that lived less than the snapshot interval."
+              }
+            },
+            "required": [
+              "start_utc",
+              "end_utc",
+              "samples",
+              "process_samples",
+              "cpu_pct_total_avg",
+              "cpu_pct_total_max"
+            ]
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to_utc": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "sleep",
+                  "late_ticks",
+                  "clock_changed",
+                  "service_started",
+                  "wrapped"
+                ]
+              }
+            },
+            "required": [
+              "from_utc",
+              "to_utc",
+              "reason"
+            ]
+          },
+          "description": "Periods with no rates, and why. No rate is computed across one."
+        },
+        "process_events": {
+          "type": "object",
+          "description": "metric=processes (Phase 7, DESIGN D20): where this answer's starts and exits came from, and how far they can be trusted.",
+          "properties": {
+            "source": {
+              "enum": [
+                "etw",
+                "snapshots",
+                "mixed"
+              ],
+              "description": "Over the period asked about: etw (the process-event session throughout: exact starts and exits), snapshots (process snapshots only: short-lived processes are usually missing), or mixed (see periods and each bucket's counts_exact)."
+            },
+            "complete_through_utc": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Every start and exit up to this time is in the answer: now minus 5 s while the session is live. Null when it is not live; complete_through_reason says why. Between snapshot cross-checks, completeness rests on the session's own checks: at a 30 s process interval a silent stall can go unnoticed for up to 35 s."
+            },
+            "complete_through_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why complete_through_utc is null, e.g. \"cross-check too old (a snapshot was missed)\"; null when it is given."
+            },
+            "last_cross_check_utc": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last process snapshot whose starts were all found in the session's events (a passing cross-check); null if none since the session became the source."
+            },
+            "oldest_event_utc": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How far back the process events reach: the oldest event the history still holds. Under heavy process churn (a build) this may be only minutes ago; earlier starts and exits are not in the answer. Not the same as oldest_utc above, which is about the system readings."
+            },
+            "late_events_since_start": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Since the service started (not for this period): events that ETW delivered more than 5 s after they happened, after complete_through_utc may already have passed them."
+            },
+            "events_lost_at_least": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "For this period: the loss periods' counts, summed."
+            },
+            "periods": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from_utc": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "to_utc": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null while the period is still open."
+                  },
+                  "kind": {
+                    "enum": [
+                      "disabled",
+                      "failed",
+                      "loss"
+                    ],
+                    "description": "disabled: switched off; failed: switched on but the session could not run (win_error); loss: running, but events were lost, so snapshots cover this time."
+                  },
+                  "causes": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                      "enum": [
+                        "notice",
+                        "queue",
+                        "unread",
+                        "malformed",
+                        "counter",
+                        "cross_check"
+                      ]
+                    },
+                    "description": "loss: how the loss was seen. notice: ETW's own lost-event or lost-buffer notice; queue: this program's event queue was full; unread: an event version this build does not read (see unread); malformed: an event whose bytes did not fit its layout; counter: the session's own lost-event counters rose; cross_check: a process snapshot found a start the session had not delivered. Empty for disabled and failed."
+                  },
+                  "win_error": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "lost_at_least": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "loss: events or notices counted as lost, at least."
+                  },
+                  "unread": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Event versions this build does not read, seen in this period, e.g. \"start (id 1) version 5: not read\"."
+                  }
+                },
+                "required": [
+                  "from_utc",
+                  "to_utc",
+                  "kind",
+                  "causes",
+                  "win_error",
+                  "lost_at_least",
+                  "unread"
+                ]
+              },
+              "description": "Times in this period when the session was not the complete source, oldest first; the newest 8."
+            },
+            "periods_more": {
+              "type": "boolean",
+              "description": "More periods overlapped this period than are listed (the oldest were left out)."
+            }
+          },
+          "required": [
+            "source",
+            "complete_through_utc",
+            "complete_through_reason",
+            "last_cross_check_utc",
+            "oldest_event_utc",
+            "late_events_since_start",
+            "events_lost_at_least",
+            "periods",
+            "periods_more"
+          ]
+        },
+        "after_complete_through": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "starts": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "exits": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "starts",
+                "exits"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "metric=processes: while complete_through_utc is given the buckets end there (about 5 s before now); these count the starts and exits after it, which are still listed. Null otherwise."
+        },
+        "coalesce": {
+          "type": "boolean",
+          "description": "metric=processes: whether runs were formed (the coalesce input)."
+        },
+        "runs": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "parent_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Null if the parent was not named."
+              },
+              "parent_pid": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parent's pid when every process in the run had the same one; null when there were several (parent_pids)."
+              },
+              "parent_pids": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How many different parent pids the run's processes had."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 3,
+                "description": "Processes in the run; their individual rows are not in events."
+              },
+              "first_started_utc": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The first start in the run (exact)."
+              },
+              "last_started_utc": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The last start in the run (exact)."
+              },
+              "every_s_median": {
+                "type": "number",
+                "minimum": 0,
+                "description": "The median time from one start to the next, in seconds."
+              },
+              "lifetime_ms_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "lifetime_ms_median": {
+                "type": "number",
+                "minimum": 0
+              },
+              "lifetime_ms_max": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "exit_codes": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The three most common exit codes, most common first."
+              },
+              "exit_codes_more": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Members of the run whose exit code is not in exit_codes (exit_codes' counts plus this equal count)."
+              },
+              "exits_nonzero": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Members of the run that exited with a code other than 0."
+              }
+            },
+            "required": [
+              "name",
+              "parent_name",
+              "parent_pid",
+              "parent_pids",
+              "count",
+              "first_started_utc",
+              "last_started_utc",
+              "every_s_median",
+              "lifetime_ms_min",
+              "lifetime_ms_median",
+              "lifetime_ms_max",
+              "exit_codes",
+              "exit_codes_more",
+              "exits_nonzero"
+            ],
+            "additionalProperties": false
+          },
+          "description": "metric=processes: runs of three or more processes with the same name and parent name, each with exact times and a life of at most 10 s, largest first; each replaces its processes' rows in events."
+        },
+        "runs_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_shown": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "runs_omitted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Runs past the 8 shown."
+        },
+        "runs_omitted_processes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Processes in the runs past the 8 shown."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "name_cut": {
+                "const": true,
+                "description": "Present, and true, only when the name may be cut: the first 14 characters Windows recorded at the exit, for a process whose start is not in the history and that the last snapshot did not hold. Absent means the name is complete. The name input matches such a row on its 14 characters: a possible match, not a certain one."
+              },
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "parent_pid": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The parent's pid; null when the parent is not known (an exit whose start is not in the history and whose process the last snapshot did not hold)."
+              },
+              "parent_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Null if the parent was not in the same snapshot (it had exited, or the pid was reused)."
+              },
+              "started_utc": {
+                "type": "string",
+                "format": "date-time",
+                "description": "The process's exact start time."
+              },
+              "start_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "etw",
+                      "snapshots"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where this process's start came from: etw (the process-event session, exact) or snapshots (seen between two process snapshots); null when the history does not hold its start."
+              },
+              "exit_source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "etw",
+                      "snapshots"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where this process's exit came from: etw (the process-event session, exact) or snapshots (seen between two process snapshots); null when the history does not hold its exit."
+              },
+              "exited_utc": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The exact exit time, when the exit came from the process-event session (exit_source etw). Exactly one exit form is set for an exited process: this one, or exited_after_utc and exited_before_utc; a process still running has neither."
+              },
+              "exit_code": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The process's exit code, with exited_utc (from the session); null otherwise."
+              },
+              "exited_after_utc": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Exit from snapshots (exit_source snapshots): the last snapshot that still had it; it exited between this and exited_before_utc. Null for an exit from the session (see exited_utc) and for a process still running."
+              },
+              "exited_before_utc": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Exit from snapshots: the first snapshot without it. Null otherwise."
+              },
+              "seen_samples": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Snapshots it was in: 0 if it lived between two snapshots (only the process-event session saw it); null if it started before the service's history."
+              }
+            },
+            "required": [
+              "name",
+              "pid",
+              "parent_pid",
+              "parent_name",
+              "started_utc",
+              "start_source",
+              "exit_source",
+              "exited_utc",
+              "exit_code",
+              "exited_after_utc",
+              "exited_before_utc",
+              "seen_samples"
+            ]
+          },
+          "description": "metric=processes: the newest 30 by latest start or exit, most recent first. A cut list sets truncated; the buckets' starts and exits count them all.",
+          "maxItems": 30
+        },
+        "name_filter": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 47,
+                  "description": "The name matched on: the input as the ring stores names (cut at 47 bytes)."
+                },
+                "cut": {
+                  "type": "boolean",
+                  "description": "True if the input was longer and was cut to match the stored names."
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Set when nothing matched: zero matches is an answer, not an error."
+                }
+              },
+              "required": [
+                "name",
+                "cut",
+                "note"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "metric=processes: the name input echoed; null without it. events_total, events_shown and truncated then refer to the matches."
+        },
+        "events_total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "metric=processes: processes that started or exited in the period and are not in a run, before the cap (30 entries with the runs shown)."
+        },
+        "events_dropped_at_capture": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Starts and exits the sampler could not keep because one snapshot had more than 256."
+        },
+        "brief_processes_note": {
+          "type": "string"
+        },
+        "sampler_budget": {
+          "type": "object",
+          "properties": {
+            "predicted_pct_of_one_core": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The sampler's own predicted cost; null in its first 30 minutes."
+            },
+            "over_budget": {
+              "type": "boolean",
+              "description": "At the longest interval (30 s) and still predicted over 0.1%."
+            }
+          },
+          "required": [
+            "predicted_pct_of_one_core",
+            "over_budget"
+          ]
+        },
+        "events_shown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "metric=processes: how many of them are in events."
+        }
+      },
+      "required": [
+        "metric",
+        "minutes_back",
+        "bucket_width_seconds",
+        "sample_seconds",
+        "process_sample_seconds",
+        "oldest_utc",
+        "newest_utc",
+        "coverage_pct",
+        "buckets",
+        "gaps",
+        "brief_processes_note",
+        "sampler_budget"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

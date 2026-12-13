@@ -1,0 +1,631 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "process_detail"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "is_self": {
+          "type": "boolean"
+        },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Full path of the executable (QueryFullProcessImageNameW, needs only the limited query right). null with a degraded[] entry when Windows refuses even that right, or when the process has no image file (System, Idle, Registry, Memory Compression, Secure System)."
+        },
+        "started_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "command_line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present only with include_command_line. The command line up to its first terminator, as Task Manager shows it (it can end earlier for some programs), cleaned as untrusted text and cut at 1024 characters (then the envelope's truncated is true). null with a degraded[] entry when it is refused, unavailable or empty. Can contain secrets."
+        },
+        "command_line_chars": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present only with include_command_line. The length of the visible command line in UTF-16 units, before cleaning and the cut; null exactly when command_line is."
+        },
+        "parent_chain": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "pid",
+              "name"
+            ]
+          },
+          "maxItems": 8,
+          "description": "Parent, grandparent, ... from the system process list, which needs no access to any process, so it is always filled. Command lines are not collected; the image path and this chain are the way to tell processes of the same name apart."
+        },
+        "parent_chain_end": {
+          "enum": [
+            "root",
+            "parent_exited",
+            "max_depth"
+          ],
+          "description": "Why parent_chain stops: root = a process with no parent (System, Idle); parent_exited = the next parent is gone, or its pid now belongs to a newer process; max_depth = 8 entries."
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "affinity_mask": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eco_qos": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suspended": {
+          "type": "boolean"
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_pct_total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cpu_pct_of_one_core": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "private_ws_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "commit_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "handles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "io_read_bytes_per_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "io_write_bytes_per_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thread_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cpu_pct_of_one_core": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "start_module": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Module containing the thread's start address. Present only with include_thread_modules; null when it cannot be resolved."
+              },
+              "priority": {
+                "type": "integer"
+              },
+              "ctx_switches_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "wait_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "tid",
+              "cpu_pct_of_one_core",
+              "priority",
+              "ctx_switches_per_s",
+              "state",
+              "wait_reason"
+            ]
+          },
+          "maxItems": 20
+        },
+        "gpu_engines": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "adapter_luid": {
+                    "type": "string",
+                    "description": "As gpu_activity names adapters: \"0x<high>_0x<low>\"."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Engine type: 3D, Copy, VideoDecode, ..."
+                  },
+                  "pct": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "This process's busiest engine of this type over the window."
+                  }
+                },
+                "required": [
+                  "adapter_luid",
+                  "type",
+                  "pct"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Engine types this process used (0.05% or more), busiest first; [] when it used none. null when the GPU counters are unavailable."
+        },
+        "gpu_dedicated_bytes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dedicated GPU memory at the end of the window, summed over adapters. null when the GPU counters are unavailable or report a fault."
+        },
+        "endpoint_count": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tcp": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "udp": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "tcp",
+                "udp"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "TCP and UDP endpoints the process owns, read after the window. null when the tables are unavailable."
+        },
+        "endpoints": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null when the process exited after the window."
+                  },
+                  "proto": {
+                    "const": "tcp"
+                  },
+                  "state": {
+                    "enum": [
+                      "CLOSED",
+                      "SYN_SENT",
+                      "SYN_RCVD",
+                      "ESTABLISHED",
+                      "FIN_WAIT1",
+                      "FIN_WAIT2",
+                      "CLOSE_WAIT",
+                      "CLOSING",
+                      "LAST_ACK",
+                      "DELETE_TCB",
+                      "UNKNOWN"
+                    ],
+                    "description": "The TCP state. Half-open and closing connections are separate rows from established ones."
+                  },
+                  "remote_scope": {
+                    "enum": [
+                      "unspecified",
+                      "private",
+                      "link_local",
+                      "multicast",
+                      "public"
+                    ],
+                    "description": "private = the local network (RFC 1918, carrier NAT, IPv6 ULA); public = the internet."
+                  },
+                  "port_role": {
+                    "enum": [
+                      "remote",
+                      "local"
+                    ],
+                    "description": "remote: port is the service this process connects to (outbound). local: port is one this process listens on, and the peer connected in (inbound)."
+                  },
+                  "port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Connections in this row. Always 1 with include_addresses."
+                  },
+                  "local": {
+                    "type": "string",
+                    "description": "Only with include_addresses: \"a.b.c.d:port\" or \"[ipv6]:port\"."
+                  },
+                  "remote": {
+                    "type": "string",
+                    "description": "Only with include_addresses. Never resolved to a host name."
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "proto",
+                  "state",
+                  "remote_scope",
+                  "port_role",
+                  "port",
+                  "count"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The process's connected TCP endpoints to other machines (loopback left out), merged as in disk_net_activity unless include_addresses; at most 20 rows, more sets truncated."
+        },
+        "endpoint_list_connections": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Connections the endpoints list covers, before merging and the 20-row cap."
+        },
+        "file_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The FileVersion text from the program's version information, self-reported, cut at 64 characters; quote it when matching an advisory. null when not read or absent (degraded[] says why when it could not be read; no entry when the file has no version information)."
+        },
+        "file_version_parts": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[major, minor, build, revision] from the binary file version, 16 bits each: compare part by part; a build above 65535 wraps, so it can differ from the text."
+        },
+        "product_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ProductVersion text, self-reported, cut at 64 characters."
+        },
+        "product_version_parts": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "[major, minor, build, revision] from the binary product version, 16 bits each."
+        },
+        "product_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ProductName text, self-reported, cut at 128 characters."
+        }
+      },
+      "required": [
+        "pid",
+        "name",
+        "is_self",
+        "image_path",
+        "started_utc",
+        "parent_chain",
+        "parent_chain_end",
+        "services",
+        "package",
+        "priority_class",
+        "affinity_mask",
+        "eco_qos",
+        "suspended",
+        "session",
+        "cpu_pct_total",
+        "cpu_pct_of_one_core",
+        "private_ws_bytes",
+        "commit_bytes",
+        "handles",
+        "io_read_bytes_per_s",
+        "io_write_bytes_per_s",
+        "thread_count",
+        "threads",
+        "gpu_engines",
+        "gpu_dedicated_bytes",
+        "endpoint_count",
+        "endpoints",
+        "endpoint_list_connections"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

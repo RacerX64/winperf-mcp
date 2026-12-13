@@ -1,0 +1,2230 @@
+# Build and test on Windows with MSVC: debug, ASan, and release with /analyze.
+name: ci
+
+# When it runs (Phase 13, step 0; docs/BUILDING.md "CI"):
+#  - a pull request, unless every changed file is a document. The list below is an allow-list
+#    of documents: docs/ (but not docs/schemas/, which the build and tests read), a
+#    .md file in the repository's root, LICENSE. (skills/ was on it until Phase 14: a release
+#    carries the skill as a zip, which this run packs and checks, so the skill is source.) Anything else starts the full run, .github/
+#    included. tests/ci_paths.cmake fails if this list and the files the build reads drift
+#    apart; change the two together.
+#  - a pushed tag v*: the full run from the tagged commit (path filters do not apply to tags).
+#    Release files come from this run.
+#  - by hand: Actions > ci > Run workflow, or `gh workflow run ci --ref main`.
+# Not on a push to main: a pull request's run tests the branch merged with main, so when the
+# branch contains main's head (CONTRIBUTING.md) the merge produces the tree that run tested.
+on:
+  pull_request:
+    paths: ['**', '!docs/**', 'docs/schemas/**', '!*.md', '!LICENSE']
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# A newer push to a pull request cancels its run in progress. A tag's run and a manual run are
+# never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# Every action in this file is pinned by its full commit, with the release it is in a comment
+# (Phase 14): a tag can be moved, a commit cannot. All four run on Node.js 24. To move to a
+# newer release: read its notes, change the commit and the comment together, in every job.
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan, release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Puts cl.exe and the Windows SDK on PATH (the environment of the "x64 Native Tools
+      # Command Prompt"). Our own script, not an action: the action used before has no release
+      # for Node.js 24 (Phase 14). CMake and Ninja are the runner image's own copies, already
+      # on PATH (seen in CI run 48987859792: C:\Program Files\CMake, Chocolatey's ninja); the
+      # script only checks that both are there and prints their versions.
+      - name: The compiler's environment
+        run: scripts\ci-msvc-env.ps1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false # nothing is installed with a package manager; never cache
+
+      - name: Tool versions
+        run: |
+          cl 2>&1 | Select-Object -First 1
+          cmake --version
+          ninja --version
+          node --version
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+
+      # ctest hides the output of passing tests. The test keeps what it printed in
+      # spinner_reading.txt (tests/e2e/spinner_run.mjs), so every run's log records the CI
+      # reading (docs/ORACLE.md "Results") without running the test a second time.
+      # The skill as a release carries it (Phase 14): packed entry by entry and checked. ctest
+      # has already shown the check refusing wrong zips (skill_zip). Here the zip is made once
+      # more where the log shows it, with what Compress-Archive would have written, for the
+      # record; the release's own zip is made by installer_release on the tag's run.
+      # The same tree gives the same bytes: each entry is dated with the checked-out commit's
+      # time. Windows PowerShell 5.1 is what packs a release. PowerShell 7 packs it here too,
+      # and whether it writes the same bytes is printed, not required.
+      - name: The skill's zip
+        if: matrix.preset == 'release'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-skill.ps1 -Out build\skill\winperf-diagnostics-skill.zip -ShowCompressArchive
+          if ($LASTEXITCODE -ne 0) { throw "package-skill.ps1 exited with $LASTEXITCODE" }
+          pwsh -NoProfile -File scripts\package-skill.ps1 -Check build\skill\winperf-diagnostics-skill.zip
+          if ($LASTEXITCODE -ne 0) { throw "the zip made by Windows PowerShell 5.1 did not pass the check in PowerShell 7 (exit code $LASTEXITCODE)" }
+          pwsh -NoProfile -File scripts\package-skill.ps1 -Out build\skill7\winperf-diagnostics-skill.zip
+          if ($LASTEXITCODE -ne 0) { throw "package-skill.ps1 in PowerShell 7 exited with $LASTEXITCODE" }
+          $a = (Get-FileHash build\skill\winperf-diagnostics-skill.zip -Algorithm SHA256).Hash
+          $b = (Get-FileHash build\skill7\winperf-diagnostics-skill.zip -Algorithm SHA256).Hash
+          "for the record, PowerShell 7 packs the same bytes as Windows PowerShell 5.1: $($a -eq $b)"
+
+      - name: Spinner reading
+        if: always()
+        shell: pwsh
+        run: |
+          $f = "build\${{ matrix.preset }}\spinner_reading.txt"
+          if (Test-Path $f) { Get-Content $f } else { Write-Output "no spinner reading: the test did not run" }
+
+      # C6 (owner, 2026-12-03; COLLECTOR_NOTES 28): a spinner_e2e window over 3100 ms is measured
+      # once more. Phase 13 (owner, 2026-12-07): on CI only, a run that failed while its first
+      # window showed the machine starved is run once more (docs/ORACLE.md). Each retry of either
+      # kind becomes a warning on the run, so how often it happens stays visible: about 2 jobs
+      # in 80 is expected for the window; more than about one run in ten retrying is a finding
+      # for the owner, not a reason to widen a limit. (% is written %25 in a workflow command.)
+      - name: Spinner retries
+        if: always()
+        shell: pwsh
+        run: |
+          $f = "build\${{ matrix.preset }}\spinner_retries.txt"
+          if (Test-Path $f) {
+            Get-Content $f | ForEach-Object { Write-Output ("::warning title=spinner_e2e retry (${{ matrix.preset }})::" + ($_ -replace '%', '%25')) }
+          } else {
+            Write-Output "no spinner_e2e retries"
+          }
+
+      # ctest already ran a 20 000-input fuzz pass (fuzz_smoke) in every preset. Under ASan,
+      # run a longer one with a different seed each run; the seed is printed for replay.
+      - name: Fuzz (built-in driver)
+        if: matrix.preset == 'asan'
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+        run: build\asan\fuzz_server.exe -runs=300000 -seed=${{ github.run_number }}
+
+      - name: Upload exe
+        if: matrix.preset == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-mcp-release
+          path: |
+            build/release/winperf-mcp.exe
+            build/release/winperf-mcp.pdb
+
+  # Phase 6, Part C on a fresh Windows machine (docs/BUILDING.md, "The service"): install,
+  # the pipe serves only the allowed account (an elevated administrator included is refused),
+  # LOCAL SERVICE and NETWORK SERVICE are refused, oversized and stalled frames are rejected,
+  # calls fall back when the service stops, and uninstall leaves nothing behind.
+  # The runner is elevated and throwaway; nothing here would be run like this on a real PC.
+  service:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: powershell # Windows PowerShell 5.1, like the owner's PC (LocalAccounts, ScheduledTasks)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The compiler's environment
+        run: scripts\ci-msvc-env.ps1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false # nothing is installed with a package manager; never cache
+
+      # debug: it has --probe-pipe. Its version and build id equal release's (D17).
+      - name: Build (debug)
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug
+
+      # Phase 7 (DESIGN D20; owner 2026-12-02, P1-5): which Kernel-Process event versions this
+      # runner's Windows sends, and whether this build reads them (read_by_this_build is asked of
+      # the parser itself). Recorded in the step summary. A version not read raises a warning
+      # annotation and never fails the job: the product never reads it at guessed offsets, counts
+      # it as lost and uses snapshots. The dump runs under its own session name
+      # (winperf-mcp-procevents-dump-<pid>) and stops only that name; afterwards no winperf-mcp
+      # session may be left on the runner (that alone fails the step).
+      - name: Process-event versions on this runner (recorded; a version never fails the job)
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $job = Start-Job { 1..30 | ForEach-Object { cmd /c exit 0; Start-Sleep -Milliseconds 300 } }
+          $json = build\debug\winperf-mcp.exe --dump procevents seconds=10 | Out-String
+          $dumpExit = $LASTEXITCODE
+          Receive-Job $job -Wait | Out-Null
+          Remove-Job $job
+          $summary = @('### Process-event versions on this runner', '', "Windows $($os.Version) (build $($os.BuildNumber))", '')
+          if ($dumpExit -ne 0) {
+            Write-Output "::warning title=Process-event versions not recorded::--dump procevents exited with $dumpExit on Windows $($os.Version); see this step's log"
+            $summary += "**Not recorded:** ``--dump procevents`` exited with $dumpExit."
+          } else {
+            $d = $json | ConvertFrom-Json
+            $rows = @($d.by_event | Where-Object { $_.provider -eq 'kernel_process' -and ($_.id -eq 1 -or $_.id -eq 2) })
+            $summary += @('| event | id | version | events in 10 s | read by this build |', '|---|---|---|---|---|')
+            foreach ($r in $rows) {
+              $what = if ($r.id -eq 1) { 'start' } else { 'stop' }
+              $summary += "| $what | $($r.id) | $($r.version) | $($r.count) | $($r.read_by_this_build) |"
+              if (-not $r.read_by_this_build) {
+                Write-Output "::warning title=Process-event version not read::$what (id $($r.id)) version $($r.version) seen on this runner (Windows $($os.Version), build $($os.BuildNumber)): not read; the service counts these as lost and uses process snapshots"
+              }
+            }
+            if ($rows.Count -eq 0) {
+              Write-Output "::warning title=No process events seen::the 10 s dump saw no Kernel-Process start or stop on Windows $($os.Version); versions not recorded"
+              $summary += '| (none seen in 10 s) | | | | |'
+            }
+          }
+          $summary | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $left = logman query -ets | Select-String 'winperf-mcp'
+          if ($left) { throw "a winperf-mcp session was left on the runner: $left" }
+          $global:LASTEXITCODE = 0
+
+      - name: Install for another account; this administrator is refused
+        run: |
+          $pw = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'Aa1!') -AsPlainText -Force
+          New-LocalUser -Name wpci -Password $pw -Description 'winperf-mcp CI' | Out-Null
+          # --process-events on: since Phase 13 a new install has them off unless asked, and this job
+          # checks the session, its permission and their removal (below).
+          build\debug\winperf-mcp.exe --install-service --allow-user "$env:COMPUTERNAME\wpci" --process-events on
+          if ($LASTEXITCODE -ne 0) { throw "install failed: $LASTEXITCODE" }
+          Start-Service winperf-mcp
+          Start-Sleep -Seconds 2
+          # DESIGN D14: this is the first start after the first install on a runner that has never
+          # restarted. Microsoft documents the write-restricted setting as taking effect at the
+          # next system start; here the service must find it in force already, as it logs.
+          $tok = @(Select-String -Path C:\ProgramData\winperf-mcp\logs\service.log -Pattern 'token: write-restricted (yes|no)')
+          $tok | ForEach-Object { $_.Line }
+          if ($tok.Count -ne 1 -or $tok[0].Line -notmatch 'write-restricted yes') { throw 'on its first start the service did not find its token write-restricted' }
+          $p = build\debug\winperf-mcp.exe --probe-pipe | Out-String
+          $p
+          if ($p -notmatch 'state: refused') { throw 'an administrator who is not the allowed user was not refused' }
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe top_processes window_seconds=1 | Out-String
+          if ($r -notmatch '"via_service": false') { throw 'a refused front-end did not fall back' }
+
+      - name: Reinstall for this account; it is served
+        run: |
+          # Phase 13, decision 4: with no --allow-user the allowed account is the person signed in to
+          # this session, or, with nobody signed in to it, this command's own account. Either way it
+          # must be the account this job runs as (served, below). Which of the two a runner gives is
+          # recorded in the run's summary; the line is masked by the program.
+          $o = build\debug\winperf-mcp.exe --install-service | Out-String
+          $code = $LASTEXITCODE
+          $o
+          if ($code -ne 0) { throw "update failed: $code" }
+          $who = ($o -split "`n" | Select-String 'Allowed to connect') | Select-Object -First 1
+          if (-not $who) { throw 'the install did not say who may connect' }
+          "### Allowed user on this runner`n`n$who`n" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($o -notmatch 'kept the existing setting, ProcessEvents = 1') { throw 'an update did not keep process events on' }
+          Start-Sleep -Seconds 2
+          Get-Content C:\ProgramData\winperf-mcp\logs\service.log
+          $p = build\debug\winperf-mcp.exe --probe-pipe | Out-String
+          $p
+          if ($p -notmatch 'state: running') { throw 'the allowed account was not served' }
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe top_processes window_seconds=1 | Out-String
+          if ($r -notmatch '"via_service": true') { throw 'the call did not go through the service' }
+
+      # D17: the service runs exactly the build under test. ctest never takes this path (it
+      # passes --no-service), so this is the one place a tool's answer through the service
+      # is checked, history included (it only exists there).
+      - name: The service is the build under test
+        run: |
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | ConvertFrom-Json
+          "front-end $($r.data.server.build_id), service $($r.data.service.build_id) ($($r.data.service.state))"
+          if ($r.data.service.state -ne 'running' -or $r.data.service.build_id -ne $r.data.server.build_id) { throw 'the service is not the build under test' }
+          $h = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe history | Out-String
+          if ($h -notmatch '"via_service": true') { throw 'history did not go through the service' }
+
+      # D17: one changed byte in a source gives another build identity, and the installed
+      # service no longer serves that front-end. The source is restored and rebuilt after.
+      - name: Another build of the same version is not served
+        run: |
+          $before = (Select-String -Path build\debug\generated\tools\build_id.c -Pattern '"[0-9a-f]{16}"').Matches[0].Value
+          Add-Content src\main.c '/* CI: one changed comment for the D17 check */'
+          cmake --build --preset debug
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed: $LASTEXITCODE" }
+          $after = (Select-String -Path build\debug\generated\tools\build_id.c -Pattern '"[0-9a-f]{16}"').Matches[0].Value
+          "build id before $before, after a comment changed $after"
+          if ($after -eq $before) { throw 'a source change did not change the build id' }
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | ConvertFrom-Json
+          if ($r.data.service.state -ne 'version_mismatch') { throw "server_info says $($r.data.service.state), not version_mismatch" }
+          $t = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe top_processes window_seconds=1 | Out-String
+          if ($t -notmatch '"via_service": false') { throw 'another build was served' }
+          git checkout -- src\main.c
+          cmake --build --preset debug
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed: $LASTEXITCODE" }
+          $again = (Select-String -Path build\debug\generated\tools\build_id.c -Pattern '"[0-9a-f]{16}"').Matches[0].Value
+          if ($again -ne $before) { throw "the restored source gives $again, not $before" }
+
+      - name: LOCAL SERVICE and NETWORK SERVICE are refused
+        run: |
+          New-Item -ItemType Directory C:\wp-ci | Out-Null
+          icacls C:\wp-ci /grant '*S-1-5-19:(OI)(CI)M' '*S-1-5-20:(OI)(CI)M' | Out-Null
+          Copy-Item build\debug\winperf-mcp.exe C:\wp-ci\
+          foreach ($acct in @('LOCALSERVICE', 'NETWORKSERVICE')) {
+            $out = "C:\wp-ci\$acct.txt"
+            $a = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c C:\wp-ci\winperf-mcp.exe --probe-pipe > $out 2>&1"
+            $pr = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\$acct" -LogonType ServiceAccount
+            Register-ScheduledTask -TaskName "wp-ci-$acct" -Action $a -Principal $pr | Out-Null
+            Start-ScheduledTask -TaskName "wp-ci-$acct"
+            for ($i = 0; $i -lt 60 -and -not ((Test-Path $out) -and (Get-Content $out -Raw) -match 'state:'); $i++) { Start-Sleep -Milliseconds 500 }
+            $t = Get-Content $out -Raw
+            "$acct -> $t"
+            if ($t -notmatch 'state: refused') { throw "$acct was not refused" }
+            Unregister-ScheduledTask -TaskName "wp-ci-$acct" -Confirm:$false
+          }
+
+      - name: Oversized and stalled frames
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\pipe-limits.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'a pipe-limits case differs' }
+          $p = build\debug\winperf-mcp.exe --probe-pipe | Out-String
+          if ($p -notmatch 'state: running') { throw 'the service stopped serving after the bad frames' }
+
+      # Phase 13, decision 9 (the design reviewer's conditions, 2026-12-08): the diagnostics file is
+      # the one output meant to be posted in public. Written here with the service running, then
+      # searched by scripts\diagnostics-check.ps1 for this runner's own names, any full SID, e-mail
+      # address, IPv4 or hardware address and any unmasked user folder (counts only), and for its
+      # shape: the first line, the size cap, a whole last line. A second run must refuse to write
+      # over the file, and the action is refused after another option.
+      - name: Diagnostics file
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $f = 'C:\wp-ci\diagnostics.txt'
+          & $exe --diagnostics $f
+          if ($LASTEXITCODE -ne 0) { throw "--diagnostics exited with $LASTEXITCODE" }
+          Get-Content $f
+          powershell -ExecutionPolicy Bypass -File scripts\diagnostics-check.ps1 -File $f
+          if ($LASTEXITCODE -ne 0) { throw 'the diagnostics file holds something personal, or has the wrong shape' }
+          $t = Get-Content $f -Raw
+          if ($t -notmatch '(?m)^  state: running$') { throw 'the file does not say the service is running' }
+          if ($t -notmatch 'the same build as this program') { throw 'the file does not say the service is the same build' }
+          if ($t -match '(?m)^  [a-z_]+: did not run') { throw 'a tool did not run' }
+          $ran = [regex]::Matches($t, '(?m)^  [a-z_]+: ran in \d+ ms, answered by ').Count
+          if ($ran -lt 12) { throw "only $ran tools ran" }
+          if ($t -notmatch '(?m)^  server_info: ran in ' -or $t -notmatch '(?m)^  history: ran in \d+ ms, answered by the service') { throw 'server_info or history did not run as expected' }
+          if ($t -notmatch '(?m)^  network_latency: not called') { throw 'the gated tool was called' }
+          if ($t -notmatch "(?ms)^The service's log.*?^  \d{4}-\d\d-\d\dT[0-9:.]+Z \d+ (INFO|WARN|ERROR) ") { throw "the service's log is not in the file" }
+          if ($t -match 'process events:.*pid \d') { throw 'a process-event line is in the file' }
+          $hash = (Get-FileHash $f).Hash
+          cmd.exe /c "`"$exe`" --diagnostics $f >nul 2>&1"
+          if ($LASTEXITCODE -ne 3) { throw "writing over an existing file was not refused with exit code 3: $LASTEXITCODE" }
+          if ((Get-FileHash $f).Hash -ne $hash) { throw 'the existing file was changed' }
+          cmd.exe /c "`"$exe`" --log-level debug --diagnostics C:\wp-ci\diagnostics2.txt >nul 2>&1"
+          if ($LASTEXITCODE -ne 2 -or (Test-Path C:\wp-ci\diagnostics2.txt)) { throw '--diagnostics after another option was not refused' }
+          cmd.exe /c "`"$exe`" --diagnostics >nul 2>&1"
+          if ($LASTEXITCODE -ne 2) { throw '--diagnostics without a file was not refused' }
+          Remove-Item $f
+          $global:LASTEXITCODE = 0
+
+      # Phase 13, batch 2, decision 3 (DESIGN D24): the front-end's own log file. The tests above
+      # start the server with --no-log-file, so no log exists yet. Four front-ends at once, five
+      # calls each: every line whole, none lost; the folder and the file for this account only;
+      # --no-log-file adds nothing; --diagnostics shows it only through the allow-list. The
+      # average line length is printed (PRIVACY.md states how long the cap lasts).
+      - name: The front-end's own log
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $logs = "$env:LOCALAPPDATA\winperf-mcp\logs"
+          $log = "$logs\frontend.log"
+          if (Test-Path $log) { throw 'an earlier step wrote the front-end log: tests must start the server with --no-log-file' }
+          $jobs = 1..4 | ForEach-Object {
+            Start-Job -ArgumentList (Get-Location).Path, $exe -ScriptBlock {
+              param($root, $exe)
+              Set-Location $root
+              # through cmd.exe: call_tool.mjs writes a size note to stderr, and in a job Windows
+              # PowerShell turns a program's stderr line into an error
+              1..5 | ForEach-Object { cmd.exe /c "node tests\oracle\call_tool.mjs `"$exe`" --default-log server_info >nul 2>&1"; if ($LASTEXITCODE -ne 0) { throw "call failed: $LASTEXITCODE" } }
+            }
+          }
+          $jobs | Wait-Job | Receive-Job
+          $jobs | Remove-Job
+          $lines = @(Get-Content $log)
+          $bad = @($lines | Where-Object { $_ -notmatch '^\d{4}-\d\d-\d\dT[\d:.]+Z \d+ (ERROR|WARN |INFO |DEBUG) \S' })
+          if ($bad.Count -ne 0) { $bad | Select-Object -First 5; throw "$($bad.Count) line(s) are not whole log lines" }
+          foreach ($want in @(' starting, pid \d+, ', ' tools/call server_info$', ' shutting down \(')) {
+            $n = @($lines | Where-Object { $_ -match $want }).Count
+            if ($n -ne 20) { throw "expected 20 lines matching '$want', found $n" }
+          }
+          $bytes = (Get-Item $log).Length
+          "front-end log: $($lines.Count) lines, $bytes bytes, $([math]::Round($bytes / $lines.Count, 1)) bytes a line; 256 KiB holds about $([math]::Floor(262144 / ($bytes / $lines.Count))) lines"
+          $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          foreach ($p in @($logs, $log)) {
+            $acl = Get-Acl $p
+            $who = @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value })
+            if (-not $acl.AreAccessRulesProtected -or $who.Count -ne 1 -or $who[0] -ne $me) { throw "$p is not for this account only" }
+          }
+          node tests\oracle\call_tool.mjs $exe server_info | Out-Null
+          if ((Get-Item $log).Length -ne $bytes) { throw 'a call with --no-log-file wrote to the log' }
+          $f = 'C:\wp-ci\diagnostics-own.txt'
+          & $exe --diagnostics $f | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "--diagnostics exited with $LASTEXITCODE" }
+          $t = Get-Content $f -Raw
+          if ($t -notmatch "(?ms)^This program's own log \(its last lines\)\r?\n.*? tools/call server_info\r?\n") { throw "the front-end's log is not in the diagnostics file" }
+          powershell -ExecutionPolicy Bypass -File scripts\diagnostics-check.ps1 -File $f
+          if ($LASTEXITCODE -ne 0) { throw 'the diagnostics file holds something personal, or has the wrong shape' }
+          Remove-Item $f
+          Remove-Item -Recurse -Force $logs
+          $global:LASTEXITCODE = 0
+
+      # Phase 13, batch 2, decision 5 (DESIGN D24): --verify-install reads and reports; it changes
+      # nothing. With the service running: every check passes from the installed copy; the build
+      # folder's exe fails the place check; a registration is checked, then fails when its entry
+      # is changed by hand; a stopped service fails its own line. The planted file and the record
+      # are the same bytes before and after each run.
+      - name: Verify the install
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $pf = "$env:ProgramFiles\winperf-mcp\winperf-mcp.exe"
+          $record = "$env:LOCALAPPDATA\winperf-mcp\registrations.json"
+          $dir = 'C:\wp-ci\verify'
+          $cfg = "$dir\mcp_config.json"
+          New-Item -ItemType Directory $dir | Out-Null
+          [System.IO.File]::WriteAllText($cfg, "{`n  `"mcpServers`": {}`n}`n")
+          function Verify($from, $code, $want) {
+            $o = & $from --verify-install | Out-String
+            $o
+            if ($LASTEXITCODE -ne $code) { throw "--verify-install exited with $LASTEXITCODE, expected $code" }
+            if ($o -notmatch 'Nothing was changed: this command only reads\.') { throw 'it did not say that nothing was changed' }
+            foreach ($w in $want) { if ($o -notmatch $w) { throw "missing: $w" } }
+          }
+          Verify $pf 0 @('ok    this is the installed copy: the service.s file in the Program Files folder', 'administrators only', 'ok    the service is running', 'the same build as this program', 'ok    the service.s token is write-restricted', 'ok    the program answers', 'Every check passed\.')
+          Verify $exe 1 @('FAIL  the service is installed, so the installed copy is its file in the Program Files folder', '1 check\(s\) failed\.')
+          & $pf --register-client antigravity --client-file $cfg | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "register exited with $LASTEXITCODE" }
+          $before = (Get-FileHash $cfg).Hash + (Get-FileHash $record).Hash
+          Verify $pf 0 @('ok    Antigravity: the entry this program wrote is as written and names the installed copy')
+          if (((Get-FileHash $cfg).Hash + (Get-FileHash $record).Hash) -ne $before) { throw '--verify-install changed a file' }
+          $text = [System.IO.File]::ReadAllText($cfg)
+          # D22: an option the person adds does not make the entry someone else's; the check passes,
+          # says so, and prints nothing that it read from the file. Nor does another spelling of
+          # the same path. An entry whose command names another file is no longer ours.
+          [System.IO.File]::WriteAllText($cfg, $text.Replace('"--stdio"', '"--stdio", "--no-service"'))
+          Verify $pf 0 @('ok    Antigravity: the entry this program wrote names the installed copy, with options added since')
+          if ((& $pf --verify-install | Out-String) -match 'no-service') { throw '--verify-install printed something it read from the client file' }
+          [System.IO.File]::WriteAllText($cfg, $text.Replace('\\', '/').Replace('winperf-mcp.exe"', 'WINPERF-MCP.EXE"'))
+          Verify $pf 0 @('ok    Antigravity: the entry this program wrote is as written and names the installed copy')
+          [System.IO.File]::WriteAllText($cfg, $text.Replace('winperf-mcp.exe"', 'wrapper.cmd"'))
+          Verify $pf 1 @('FAIL  Antigravity: the entry no longer starts this program.s installed copy')
+          [System.IO.File]::WriteAllText($cfg, $text)
+          Stop-Service winperf-mcp
+          Verify $pf 1 @('FAIL  the service is installed but not running \(it did not answer; it may be stopped\)')
+          Start-Service winperf-mcp
+          Start-Sleep -Seconds 2
+          Verify $pf 0 @('Every check passed\.')
+          & $pf --unregister-client antigravity --client-file $cfg | Out-Null
+          if ($LASTEXITCODE -ne 0 -or (Test-Path $record)) { throw 'unregister did not clean up' }
+          $global:LASTEXITCODE = 0
+
+      - name: Fallback when the service is stopped
+        run: |
+          Stop-Service winperf-mcp
+          $q = (sc.exe query winperf-mcp | Out-String)
+          $q
+          if ($q -notmatch 'STOPPED' -or $q -notmatch 'WIN32_EXIT_CODE\s+: 0 ') { throw 'not a clean stop' }
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | Out-String
+          if ($r -notmatch '"state": "absent"') { throw 'server_info does not say absent' }
+          $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe top_processes window_seconds=1 | Out-String
+          if ($r -notmatch '"via_service": false') { throw 'the call did not fall back' }
+
+      # Phase 13, decision 4: with nobody signed in to the session (a scheduled task as SYSTEM runs
+      # in session 0), --install-service allows the command's own account, as it did before 0.13.0,
+      # and says so. The runner's own session has a signed-in user, so the steps above take the
+      # other path. The service is stopped here, so the command ends with "installed." and not
+      # "updated." (which it prints only after restarting a service that was running). It is
+      # uninstalled next.
+      - name: Install with nobody signed in to the session
+        run: |
+          $out = 'C:\wp-ci\system-install.txt'
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $a = New-ScheduledTaskAction -Execute cmd.exe -Argument "/c `"`"$exe`" --install-service > $out 2>&1`""
+          $pr = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+          Register-ScheduledTask -TaskName 'wp-ci-system-install' -Action $a -Principal $pr | Out-Null
+          Start-ScheduledTask -TaskName 'wp-ci-system-install'
+          for ($i = 0; $i -lt 120 -and -not ((Test-Path $out) -and (Get-Content $out -Raw) -match '(?m)^(updated\.|installed\.|install failed|error:)'); $i++) { Start-Sleep -Milliseconds 500 }
+          $t = Get-Content $out -Raw
+          $t
+          Unregister-ScheduledTask -TaskName 'wp-ci-system-install' -Confirm:$false
+          if ($t -notmatch 'Allowed to connect: the account that ran this command \(nobody is signed in to its session\)') { throw 'the install did not take the no-session path' }
+          if ($t -notmatch '(?m)^installed\.') { throw 'the install as SYSTEM did not finish' }
+
+      # Phase 13, decision 5 (the owner's conditions, 2026-12-07): client registration on planted
+      # files, with the debug build's --client-file. The planted file holds another server and a
+      # made-up secret, and has an access rule of its own. Registering inserts one entry and
+      # nothing else; the file keeps its owner, access rules and attributes; the backup is a true
+      # copy with the same protection; unregistering gives the file back byte for byte and leaves
+      # no backup, no temporary file and no record. A link, a folder, a read-only file, a file
+      # with two names and a file over the size ceiling are each refused and left untouched. The
+      # secret never appears in anything the program printed or recorded.
+      - name: Client registration on planted files
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $installed = "$env:ProgramFiles\winperf-mcp\winperf-mcp.exe" # the service is installed (stopped) at this point
+          $dir = 'C:\wp-ci\client'
+          New-Item -ItemType Directory $dir | Out-Null
+          $cfg = "$dir\mcp_config.json"
+          $record = "$env:LOCALAPPDATA\winperf-mcp\registrations.json"
+          $secret = 'sk-made-up-' + [guid]::NewGuid().ToString('N')
+          $original = "{`n  `"mcpServers`": {`n    `"files`": {`"command`": `"npx`", `"env`": {`"API_KEY`": `"$secret`"}}`n  },`n  `"preferences`": {`"theme`": `"dark`"}`n}`n"
+          function Protection($path) {
+            $acl = Get-Acl -LiteralPath $path
+            $rules = ($acl.Access | ForEach-Object { "$($_.IdentityReference)/$($_.FileSystemRights)/$($_.AccessControlType)/$($_.IsInherited)" } | Sort-Object) -join ';'
+            "$($acl.Owner)|$($acl.AreAccessRulesProtected)|$rules|$((Get-Item -LiteralPath $path -Force).Attributes)"
+          }
+          function Run($arguments) {
+            $o = & $exe @arguments | Out-String
+            $script:code = $LASTEXITCODE
+            $script:all += $o
+            Write-Host $o
+            $o
+          }
+          $script:all = ''
+          foreach ($case in @('inherited', 'own-rule', 'protected')) {
+            [IO.File]::WriteAllText($cfg, $original)
+            if ($case -eq 'own-rule') { icacls $cfg /grant '*S-1-5-32-545:(R)' | Out-Null }
+            if ($case -eq 'protected') { icacls $cfg /inheritance:r /grant '*S-1-5-32-544:(F)' '*S-1-5-18:(F)' '*S-1-5-32-545:(R)' | Out-Null }
+            $before = Protection $cfg
+            $o = Run @('--register-client', 'antigravity', '--client-file', $cfg)
+            if ($script:code -ne 0) { throw "$case`: register exited with $($script:code)" }
+            $after = [IO.File]::ReadAllText($cfg)
+            $i = $after.IndexOf(",`n    `"winperf`": {", [StringComparison]::Ordinal)
+            if ($i -lt 0) { throw "$case`: the entry is not where it should be" }
+            $j = $after.IndexOf('["--stdio"]}', $i, [StringComparison]::Ordinal) + 12
+            if ([string]::CompareOrdinal($after.Remove($i, $j - $i), $original) -ne 0) { throw "$case`: something outside the entry changed" }
+            $entry = ($after | ConvertFrom-Json).mcpServers.winperf
+            # D22: the entry names the installed copy (the service's file here), not build\debug's exe
+            if ($entry.command -ne $installed -or $entry.args.Count -ne 1 -or $entry.args[0] -ne '--stdio') { throw "$case`: the entry is not as expected" }
+            if ((Protection $cfg) -ne $before) { throw "$case`: the file's owner, access rules or attributes changed: $(Protection $cfg) was $before" }
+            $bak = @(Get-ChildItem "$cfg.winperf-backup-*")
+            if ($bak.Count -ne 1 -or [string]::CompareOrdinal([IO.File]::ReadAllText($bak[0].FullName), $original) -ne 0) { throw "$case`: the backup is not one true copy" }
+            if ((Protection $bak[0].FullName) -ne $before) { throw "$case`: the backup is not protected as the original" }
+            if (Test-Path "$cfg.winperf-new") { throw "$case`: a temporary file was left" }
+            if (-not (Test-Path $record)) { throw "$case`: no record was written" }
+            $script:all += Get-Content $record -Raw
+            $o = Run @('--register-client', 'antigravity', '--client-file', $cfg)
+            if ($script:code -ne 0 -or $o -notmatch 'already registered by this program') { throw "$case`: a second register did not say already registered" }
+            $o = Run @('--unregister-client', 'antigravity', '--client-file', $cfg)
+            if ($script:code -ne 0) { throw "$case`: unregister exited with $($script:code)" }
+            if ([string]::CompareOrdinal([IO.File]::ReadAllText($cfg), $original) -ne 0) { throw "$case`: the file is not byte for byte what it was" }
+            if ((Protection $cfg) -ne $before) { throw "$case`: unregister changed the file's protection" }
+            if (@(Get-ChildItem "$dir\*winperf-*").Count -ne 0) { throw "$case`: a backup or temporary file was left" }
+            if (Test-Path $record) { throw "$case`: the record was left" }
+            Remove-Item $cfg -Force
+          }
+          # refusals: each is left exactly as it was, and exits with 3
+          [IO.File]::WriteAllText($cfg, $original)
+          cmd /c mklink /J C:\wp-ci\linkdir $dir | Out-Null
+          cmd /c mklink "$dir\link.json" $cfg | Out-Null
+          New-Item -ItemType Directory "$dir\folder.json" | Out-Null
+          [IO.File]::WriteAllText("$dir\readonly.json", $original)
+          Set-ItemProperty "$dir\readonly.json" -Name IsReadOnly -Value $true
+          [IO.File]::WriteAllText("$dir\two-names.json", $original)
+          cmd /c mklink /H "$dir\two-names-b.json" "$dir\two-names.json" | Out-Null
+          [IO.File]::WriteAllText("$dir\large.json", '{"mcpServers": {"s": "' + $secret + ('x' * 1048600) + '"}}')
+          [IO.File]::WriteAllText("$dir\comment.json", "// $secret`n" + $original)
+          $refusals = @(
+            @('C:\wp-ci\linkdir\mcp_config.json', 'is a link to somewhere else'),
+            @("$dir\link.json", 'is a link to somewhere else'),
+            @("$dir\folder.json", 'not an ordinary, writable file'),
+            @("$dir\readonly.json", 'not an ordinary, writable file'),
+            @("$dir\two-names.json", 'not an ordinary, writable file'),
+            @("$dir\large.json", 'larger than 1 MiB'),
+            @("$dir\comment.json", 'has a comment in it'),
+            @("$dir\missing.json", 'was not found')
+          )
+          $listing = (Get-ChildItem $dir -Force | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
+          foreach ($r in $refusals) {
+            $o = Run @('--register-client', 'antigravity', '--client-file', $r[0])
+            if ($script:code -ne 3) { throw "$($r[0]): exit code $($script:code), not 3" }
+            if ($o -notmatch [regex]::Escape($r[1]) -or $o -notmatch 'To add it by hand') { throw "$($r[0]): the reason or the manual steps are missing" }
+          }
+          $now = (Get-ChildItem $dir -Force | ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
+          if ($now -ne $listing) { throw "a refused file or its folder changed:`n$now`nwas`n$listing" }
+          if (Test-Path $record) { throw 'a refusal left a record' }
+          # nothing read from a client's file in anything printed or recorded
+          if ($script:all.Contains($secret) -or $script:all -match 'API_KEY|npx|theme') { throw 'something from a client file reached an output' }
+          # the three commands refuse other options, and an unknown client
+          # (through cmd.exe: Windows PowerShell turns a program's stderr line into a terminating
+          # error when it is redirected, which would hide the exit code being checked)
+          cmd.exe /c "`"$exe`" --register-client chatgpt >nul 2>&1"
+          if ($LASTEXITCODE -ne 2) { throw 'an unknown client was not refused with exit code 2' }
+          cmd.exe /c "`"$exe`" --log-level debug --list-clients >nul 2>&1"
+          if ($LASTEXITCODE -ne 2) { throw 'a setup action after another option was not refused' }
+          $l = & $exe --list-clients | Out-String
+          $l
+          if ($LASTEXITCODE -ne 0 -or $l -notmatch 'claude-desktop' -or $l -notmatch 'antigravity') { throw '--list-clients did not list both clients' }
+          # D22: a service registered as some other program is not this program's install. The
+          # registration is changed through the service manager, then put back.
+          $svc = Get-CimInstance Win32_Service -Filter "Name='winperf-mcp'"
+          $was = $svc.PathName
+          $r = $svc | Invoke-CimMethod -MethodName Change -Arguments @{ PathName = 'C:\wp-ci\other\winperf-mcp.exe --service' }
+          if ($r.ReturnValue -ne 0) { throw "the service's path could not be changed for the test: $($r.ReturnValue)" }
+          $cfgE = 'C:\wp-ci\elsewhere.json'
+          [System.IO.File]::WriteAllText($cfgE, $original)
+          $o = & $exe --register-client antigravity --client-file $cfgE | Out-String
+          $o
+          if ($LASTEXITCODE -ne 3 -or $o -notmatch 'not as this\s+program.s copy in the Program Files folder' -or $o -notmatch 'wp-ci\\other') { throw 'a service registered elsewhere was not refused, or not named' }
+          if ([System.IO.File]::ReadAllText($cfgE) -ne $original -or (Test-Path $record)) { throw 'the refusal changed something' }
+          Remove-Item $cfgE
+          $o = & $installed --verify-install | Out-String
+          $o
+          if ($LASTEXITCODE -ne 1 -or $o -notmatch 'FAIL  a service named winperf-mcp is registered, but not as this program.s copy' -or $o -notmatch 'wp-ci\\other') { throw '--verify-install did not report the same condition' }
+          $r = Get-CimInstance Win32_Service -Filter "Name='winperf-mcp'" | Invoke-CimMethod -MethodName Change -Arguments @{ PathName = $was }
+          if ($r.ReturnValue -ne 0) { throw "the service's path could not be put back: $($r.ReturnValue)" }
+          $global:LASTEXITCODE = 0
+
+      # Phase 13 (DESIGN D24; build\p13-batch2b.md, option (a-i)): --uninstall-service run from the
+      # installed copy, which cannot delete its own file. It renames its own running file to
+      # winperf-mcp.exe.removed-<random> and asks Windows to delete that file, then the folder,
+      # at its next restart. Everything else is gone at once. Installing again writes a new
+      # winperf-mcp.exe and neither reads nor edits the list of such requests, which every
+      # installer shares: the list is compared whole, before and after. --verify-install and a
+      # registration do not see the leftover file. A second uninstall before a restart works and
+      # removes the first leftover itself (its program has ended). The runner cannot restart;
+      # the restart itself is checked on the owner's second laptop.
+      - name: Uninstall from the installed copy; install again before a restart
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $dir = "$env:ProgramFiles\winperf-mcp"
+          $pf = "$dir\winperf-mcp.exe"
+          $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
+          # The list is read straight from the registry key (no property wrapper, no wildcard
+          # match), and what was read is printed in counts, so a failure below shows whether the
+          # request is missing from the list or this step misread it.
+          function Pending {
+            $k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager')
+            try { $v = $k.GetValue('PendingFileRenameOperations', $null) } finally { $k.Close() }
+            if ($null -ne $v) { $v }
+          }
+          function Ours { @(Pending | Where-Object { $_ -match 'winperf-mcp' }) }
+          # an entry is compared by how it ends, so the prefix Windows writes before the path does not matter
+          function Ends($entry, $path) { $entry.EndsWith($path.Substring(2), [System.StringComparison]::OrdinalIgnoreCase) }
+          function ShowList($when) {
+            $all = @(Pending)
+            Write-Host "$when`: the list holds $($all.Count) string(s), $(@($all | Where-Object { $_ -ne '' }).Count) not empty, $(@(Ours).Count) naming winperf-mcp"
+          }
+          function Leftovers { @(Get-ChildItem $dir -Filter 'winperf-mcp.exe.removed-*') }
+          function UninstallSelf {
+            $o = & $pf --uninstall-service | Out-String
+            Write-Host $o
+            if ($LASTEXITCODE -ne 0) { throw "uninstall from the installed copy exited with $LASTEXITCODE" }
+            if ($o -notmatch 'One file remains until Windows next restarts:' -or $o -notmatch 'It has been renamed' -or $o -notmatch 'Only administrators can' -or $o -notmatch 'restart is pending') { throw 'the plain-words explanation is missing' }
+            if ($o -match 'LEFT:') { throw 'something was left for good' }
+            sc.exe query winperf-mcp | Out-Null
+            if ($LASTEXITCODE -ne 1060) { throw 'the service still exists' }
+            if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\winperf-mcp') { throw 'the service key still exists' }
+            if (Test-Path "$env:ProgramData\winperf-mcp") { throw 'the data folder still exists' }
+            if (Test-Path $pf) { throw 'the running file was not renamed' }
+            $left = Leftovers
+            if ($left.Count -ne 1 -or @(Get-ChildItem $dir).Count -ne 1) { throw 'the program folder does not hold exactly the one renamed file' }
+            if ($o -notmatch [regex]::Escape($left[0].FullName)) { throw 'the command did not name the file that remains' }
+            $left[0].FullName
+          }
+          if (@(Ours).Count -ne 0) { throw 'the list already holds a request for this program' }
+          ShowList 'before the uninstall'
+          $first = UninstallSelf | Select-Object -Last 1
+          ShowList 'after the uninstall'
+          Write-Host "the renamed file: $first"
+          $ours = @(Ours)
+          $ours | ForEach-Object { Write-Host "registered: $_" }
+          if ($ours.Count -eq 0) { cmd.exe /c 'reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager" /v PendingFileRenameOperations 2>&1' | ForEach-Object { if ($_ -match 'winperf') { Write-Host 'reg.exe sees a winperf entry' } }; Write-Host 'reg.exe was asked too (a line above says so if it saw one)' }
+          if ($ours.Count -ne 2 -or -not (Ends $ours[0] $first) -or -not (Ends $ours[1] $dir)) { throw 'the renamed file and then the folder are not what is registered for deletion at restart' }
+          # install again before any restart: an ordinary install; the whole list is as it was
+          $listBefore = @(Pending) -join '|'
+          # --start (the installer's option): the install also starts the service, and says so
+          $o = & $exe --install-service --start | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'installed, and the service is started\.') { throw "the install with --start exited with $LASTEXITCODE, or did not say it started the service" }
+          if ((sc.exe query winperf-mcp | Out-String) -notmatch 'RUNNING') { throw '--start did not leave the service running' }
+          if ((@(Pending) -join '|') -ne $listBefore) { throw 'the install changed the list of files to delete at restart' }
+          if (-not (Test-Path $pf) -or -not (Test-Path $first)) { throw 'after the install: the new program and the renamed old one should both be there' }
+          Start-Sleep -Seconds 2
+          # --wait-on-error (the installer's option) keeps a failed step's window until Enter, but
+          # only when a person can press it: the input must be a console's keyboard. Here there is
+          # none (the input is a pipe that stays open for the length of the command), so the
+          # failed step, an account that does not exist, must return at once and must not ask.
+          # If it waited, this step would hang and the job would time out. No other step, and no
+          # silent install, passes this option.
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exe
+          $psi.Arguments = '--install-service --allow-user "FAKEPC\no-such-account-for-ci" --wait-on-error'
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $o = $p.StandardOutput.ReadToEnd()
+          if (-not $p.WaitForExit(20000)) { $p.Kill(); throw '--wait-on-error waited although the input is not a keyboard' }
+          $o
+          if ($p.ExitCode -eq 0 -or $o -match 'Press Enter') { throw "--wait-on-error with no keyboard: exit $($p.ExitCode), or it asked for Enter" }
+          $p.StandardInput.Close()
+          # the leftover is invisible to --verify-install and to a registration
+          $o = & $pf --verify-install | Out-String
+          $o
+          if ($o -notmatch 'ok    this is the installed copy' -or $o -match 'removed-') { throw '--verify-install did not find the installed copy, or noticed the leftover file' }
+          $cfg = 'C:\wp-ci\leftover\mcp_config.json'
+          New-Item -ItemType Directory (Split-Path $cfg) | Out-Null
+          [System.IO.File]::WriteAllText($cfg, "{`n  `"mcpServers`": {}`n}`n")
+          & $pf --register-client antigravity --client-file $cfg | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "register exited with $LASTEXITCODE" }
+          $text = [System.IO.File]::ReadAllText($cfg)
+          if ($text -match 'removed-' -or $text -notmatch 'winperf-mcp\.exe"') { throw 'the registration does not name the installed copy' }
+          & $pf --unregister-client antigravity --client-file $cfg | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "unregister exited with $LASTEXITCODE" }
+          # a second uninstall before a restart: works; the first leftover is deleted now, one remains
+          $second = UninstallSelf | Select-Object -Last 1
+          if ($second -ieq $first -or (Test-Path $first)) { throw 'the second uninstall should leave only its own renamed file' }
+          ShowList 'after the second uninstall'
+          $ours = @(Ours)
+          $ours | ForEach-Object { Write-Host "registered: $_" }
+          if ($ours.Count -ne 4 -or -not (Ends $ours[2] $second) -or -not (Ends $ours[3] $dir)) { throw 'the second uninstall did not add its own two requests after the first two' }
+          # The clean-up of a leftover deletes only an ordinary file named exactly
+          # winperf-mcp.exe.removed- plus eight hex digits. Planted beside the real leftover:
+          # three near-miss names, a folder with the exact name pattern, and a link with the exact
+          # name pattern to a file elsewhere. An uninstall from another copy deletes the real
+          # leftover and touches none of them, so it keeps the folder and says so.
+          & $exe --install-service | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "the install exited with $LASTEXITCODE" }
+          $target = 'C:\wp-ci\leftover\target.txt'
+          [System.IO.File]::WriteAllText($target, 'not ours')
+          $near = @("$pf.removed-1234567", "$pf.removed-123456789", "$pf.removed-1234567g")
+          foreach ($n in $near) { [System.IO.File]::WriteAllText($n, 'near miss') }
+          New-Item -ItemType Directory "$pf.removed-0000d1d1" | Out-Null
+          New-Item -ItemType SymbolicLink -Path "$pf.removed-0000abcd" -Target $target | Out-Null
+          if (-not ((Get-Item "$pf.removed-0000abcd").Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw 'the planted link is not a link' }
+          $o = & $exe --uninstall-service | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'it holds files this program did not create') { throw 'the uninstall should keep the folder that holds planted files, and say so' }
+          if ((Test-Path $second) -or (Test-Path $pf)) { throw 'the real leftover and the program should be deleted' }
+          foreach ($n in ($near + "$pf.removed-0000d1d1" + "$pf.removed-0000abcd")) { if (-not (Test-Path $n)) { throw "a planted file was touched: $n" } }
+          if ([System.IO.File]::ReadAllText($target) -ne 'not ours') { throw "the link's target was touched" }
+          if (@(Get-ChildItem $dir).Count -ne 5) { throw 'the folder should hold exactly the five planted things' }
+          cmd.exe /c "rmdir /s /q `"$dir`""
+          if ((Test-Path $dir) -or -not (Test-Path $target)) { throw 'clearing the planted files went wrong' }
+          # and install once more, so the step below uninstalls from another copy and must leave nothing
+          & $exe --install-service | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "the last install exited with $LASTEXITCODE" }
+          $global:LASTEXITCODE = 0
+
+      - name: Uninstall leaves nothing
+        run: |
+          build\debug\winperf-mcp.exe --uninstall-service
+          if ($LASTEXITCODE -ne 0) { throw "uninstall failed: $LASTEXITCODE" }
+          sc.exe query winperf-mcp
+          if ($LASTEXITCODE -ne 1060) { throw 'the service still exists' }
+          foreach ($path in @('C:\Program Files\winperf-mcp', 'C:\ProgramData\winperf-mcp', 'HKLM:\SYSTEM\CurrentControlSet\Services\winperf-mcp')) {
+            if (Test-Path $path) { throw "left behind: $path" }
+          }
+          # Phase 7 (D20): this job installed with process events on; uninstall stops the session
+          # (by its exact name if a crash left one) and removes the one permission.
+          $left = logman query -ets | Select-String 'winperf-mcp'
+          if ($left) { throw "an ETW session was left behind: $left" }
+          $grant = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\WMI\Security' -Name 'f7188795-0df9-4ee9-912e-66a0c80fc2ad' -ErrorAction SilentlyContinue
+          if ($grant) { throw 'the session permission was left behind' }
+          $global:LASTEXITCODE = 0
+
+      # Phase 13, batch 2, decision 2 (DESIGN D22): a registration names the installed copy, never
+      # the copy the command runs from. The service is uninstalled by now, so: with no installed
+      # copy nothing is registered; with a copy at %LOCALAPPDATA%\Programs\winperf-mcp that copy is
+      # named, though build\debug's exe runs the command; and when that copy is another build,
+      # nothing is registered. (With the service installed, the step "Client registration on
+      # planted files" above shows the Program Files copy is named.)
+      - name: Which copy a registration names
+        run: |
+          $exe = (Resolve-Path build\debug\winperf-mcp.exe).Path
+          $dir = 'C:\wp-ci\target'
+          $cfg = "$dir\mcp_config.json"
+          $record = "$env:LOCALAPPDATA\winperf-mcp\registrations.json"
+          $userDir = "$env:LOCALAPPDATA\Programs\winperf-mcp"
+          $user = "$userDir\winperf-mcp.exe"
+          $original = "{`n  `"mcpServers`": {}`n}`n"
+          New-Item -ItemType Directory $dir | Out-Null
+          [System.IO.File]::WriteAllText($cfg, $original)
+          if (Test-Path $userDir) { throw 'the runner already has a user copy' }
+          # 3: not installed
+          $o = & $exe --register-client antigravity --client-file $cfg | Out-String
+          $o
+          if ($LASTEXITCODE -ne 3 -or $o -notmatch 'is not installed') { throw 'with no installed copy, the registration was not refused' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original -or (Test-Path $record)) { throw 'a refusal changed something' }
+          # 2: the user's copy is named, not the build folder's exe that runs the command
+          New-Item -ItemType Directory $userDir | Out-Null
+          Copy-Item $exe $user
+          $o = & $exe --register-client antigravity --client-file $cfg | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0) { throw "register exited with $LASTEXITCODE" }
+          $entry = (Get-Content $cfg -Raw | ConvertFrom-Json).mcpServers.winperf
+          if ($entry.command -ne $user) { throw 'the entry does not name the user copy' }
+          if ($entry.command -eq $exe -or (Get-Content $cfg -Raw).Contains('build')) { throw 'a build folder was registered' }
+          if ($o -notmatch 'The entry will start this copy of the program:') { throw 'the path to be written was not printed first' }
+          $o = & $exe --unregister-client antigravity --client-file $cfg | Out-String
+          if ($LASTEXITCODE -ne 0 -or [System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'unregister did not give the file back' }
+          # the installed copy is another build: nothing is registered
+          [System.IO.File]::AppendAllText($user, 'x')
+          $o = & $exe --register-client antigravity --client-file $cfg | Out-String
+          $o
+          if ($LASTEXITCODE -ne 3 -or $o -notmatch 'not the same build') { throw 'a differing installed copy was not refused' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original -or (Test-Path $record)) { throw 'a refusal changed something' }
+          # --uninstall-user (decision 4): with a good user copy again, two registrations, a log, and
+          # a file of the person's in the data folder. Both entries are then changed by hand (D22):
+          # Antigravity's gets an option added, which leaves it this program's own, so it is removed
+          # whole and that is said without printing the option; Claude desktop's command is pointed
+          # at another file, which makes it the person's, so it is KEPT. The command also removes
+          # its backups, record and log, keeps the person's file, and says so; and
+          # --verify-install passes for a front-end-only install.
+          Copy-Item $exe $user -Force
+          $cfg2 = "$dir\claude_desktop_config.json"
+          [System.IO.File]::WriteAllText($cfg2, $original)
+          & $user --register-client antigravity --client-file $cfg | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "register exited with $LASTEXITCODE" }
+          & $user --register-client claude-desktop --client-file $cfg2 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "register exited with $LASTEXITCODE" }
+          $o = & $user --verify-install | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'ok    this is the installed copy, in %LOCALAPPDATA%\\Programs\\winperf-mcp \(no service\)') { throw 'a front-end-only install did not verify' }
+          cmd.exe /c "node tests\oracle\call_tool.mjs `"$user`" --default-log --no-service server_info >nul 2>&1"
+          $data = "$env:LOCALAPPDATA\winperf-mcp"
+          if (-not (Test-Path "$data\logs\frontend.log")) { throw 'no front-end log to remove' }
+          [System.IO.File]::WriteAllText("$data\notes.txt", 'a file of the person, not of this program')
+          $changed = [System.IO.File]::ReadAllText($cfg2).Replace('winperf-mcp.exe"', 'wrapper.cmd"')
+          [System.IO.File]::WriteAllText($cfg2, $changed)
+          [System.IO.File]::WriteAllText($cfg, [System.IO.File]::ReadAllText($cfg).Replace('"--stdio"', '"--stdio", "--no-log-file"'))
+          $o = & $user --uninstall-user | Out-String
+          $o
+          # Since Phase 14, KEPT: is what was left on purpose (an entry that is the person's, a
+          # folder with files this program did not create) and is not a failure: exit code 0.
+          # LEFT: is only what should have gone and could not be removed: exit code 1 (below).
+          if ($LASTEXITCODE -ne 0) { throw "--uninstall-user exited with $LASTEXITCODE, expected 0 (what was kept on purpose is not a failure)" }
+          if ($o -notmatch 'KEPT: the entry in Claude desktop' -or $o -notmatch 'KEPT: its data folder \(%LOCALAPPDATA%\\winperf-mcp\), which holds 1 item\(s\) this program did not create') { throw 'what was kept on purpose was not listed' }
+          if ($o -match 'LEFT:' -or $o -notmatch '2 thing\(s\) were kept on purpose; each is listed above with KEPT\.' -or $o -notmatch 'Done: nothing of this program is left') { throw 'kept on purpose should not read as left: no LEFT: line, the count of what was kept, and Done' }
+          if ($o -notmatch 'removed its record of registrations') { throw 'the removal of the record was not listed (it goes when its last registration is forgotten)' }
+          if ($o -notmatch 'Antigravity: the entry is removed, with the options added to it' -or $o -match 'no-log-file') { throw 'an entry with an added option was not removed as this program.s own, or the option was printed' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'its own entry was not removed byte for byte' }
+          if ([System.IO.File]::ReadAllText($cfg2) -ne $changed) { throw 'an entry that no longer starts this program was touched' }
+          if ((Test-Path $record) -or (Test-Path "$data\logs") -or -not (Test-Path "$data\notes.txt")) { throw 'the record or the log is still there, or the person.s file is gone' }
+          if (@(Get-ChildItem $dir).Count -ne 2) { throw 'a backup or temporary file was left' }
+          Remove-Item "$data\notes.txt"
+          $o = & $user --uninstall-user | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Done: nothing of this program is left' -or (Test-Path $data)) { throw 'the second run did not finish the job' }
+          # What could not be removed (Phase 14), made to happen for real, twice.
+          # 1. The log is held open by another program without leave to delete it: LEFT:, exit
+          #    code 1, the advice in the summary line and not in the LEFT: line, and no KEPT:
+          #    line for the folders, which hold nothing but this program's own log.
+          cmd.exe /c "node tests\oracle\call_tool.mjs `"$user`" --default-log --no-service server_info >nul 2>&1"
+          if (-not (Test-Path "$data\logs\frontend.log")) { throw 'no front-end log to hold open' }
+          $held = [System.IO.File]::Open("$data\logs\frontend.log", 'Open', 'Read', 'ReadWrite')
+          try {
+            $o = & $user --uninstall-user | Out-String
+            $code = $LASTEXITCODE
+          } finally { $held.Close() }
+          $o
+          if ($code -ne 1) { throw "--uninstall-user exited with $code, expected 1 (a log could not be removed)" }
+          if ($o -notmatch 'LEFT: its log \(frontend\.log\) could not be removed \(Windows error 32\)') { throw 'the log that could not be removed was not listed with LEFT:' }
+          if ($o -match 'KEPT:' -or $o -match 'did not create') { throw 'a folder that holds only this program.s own log was said to hold something else' }
+          if ($o -notmatch '1 thing\(s\) could not be removed; each is listed above with LEFT\. When the reason is solved, run --uninstall-user again\.' -or $o -match 'Done:') { throw 'the summary of what could not be removed is not as expected' }
+          if (-not (Test-Path "$data\logs\frontend.log")) { throw 'the held log is gone' }
+          # 2. The log folder is empty but in use (it is this PowerShell's current folder, which
+          #    Windows will not remove): its own failure line, not the sentence for a folder with
+          #    someone else's files.
+          Remove-Item "$data\logs\frontend.log"
+          $before = [Environment]::CurrentDirectory
+          [Environment]::CurrentDirectory = "$data\logs"
+          try {
+            $o = & $user --uninstall-user | Out-String
+            $code = $LASTEXITCODE
+          } finally { [Environment]::CurrentDirectory = $before }
+          $o
+          if ($code -ne 1 -or $o -notmatch 'LEFT: its log folder \(%LOCALAPPDATA%\\winperf-mcp\\logs\) could not be removed \(Windows error \d+\)') { throw "an empty folder that could not be removed: exit code $code, or not listed with LEFT: and its Windows error" }
+          if ($o -match 'KEPT:' -or $o -match 'did not create') { throw 'an empty folder that could not be removed was said to hold something this program did not create' }
+          $o = & $user --uninstall-user | Out-String
+          $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Done: nothing of this program is left' -or (Test-Path $data)) { throw 'after the two failures were lifted, the next run did not finish the job' }
+          Remove-Item -Recurse -Force $userDir
+          $global:LASTEXITCODE = 0
+
+      - name: Service log (on failure)
+        if: failure()
+        run: Get-Content C:\ProgramData\winperf-mcp\logs\service.log -ErrorAction SilentlyContinue
+
+  # Phase 13, pull request 5: the installer's own job. It gets the pinned Inno Setup, proves it
+  # is the genuine file, builds the installer from a debug build of the program, and runs it
+  # silently both ways (for the AI assistant only; with the service): install, the read-only
+  # check, uninstall, nothing left. Windows' own record of connections must show that the
+  # compiler, the setup, the uninstaller and the program contacted nothing.
+  #
+  # Skipped for a pull request that changes nothing under installer/, not this file and not
+  # scripts/build-installer.ps1. A tag's run and a run by hand always do it.
+  #
+  # The network: this job downloads one file, the Inno Setup installer, from its publisher's
+  # GitHub release. That is the job's own doing, on the runner. The program, the installer it
+  # will build, and the build script on a developer's PC download nothing.
+  installer:
+    runs-on: windows-latest
+    # About 6 minutes when it works. Without a limit a waiting window costs GitHub's 6 hours.
+    timeout-minutes: 30
+    env:
+      INNO_VERSION: '6.7.4'
+      INNO_URL: 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+      # From the release's own asset list (GitHub's API, read by the owner 2026-12-09). A file
+      # that is not exactly this one stops the job before it is run.
+      INNO_SHA256: 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+      INNO_PUBLISHER: 'Pyrsys B.V.'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Does this run build the installer?
+        id: scope
+        run: |
+          $build = $true
+          if ('${{ github.event_name }}' -eq 'pull_request') {
+            # the checkout is the branch merged with its base: the first parent is the base
+            $changed = @(git diff --name-only HEAD^1 HEAD)
+            $hit = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' })
+            $build = $hit.Count -gt 0
+            "changed files: $($changed.Count); of the installer or this workflow: $($hit.Count)"
+          }
+          "build=$($build.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if (-not $build) { 'Skipped: this pull request does not change the installer.' >> $env:GITHUB_STEP_SUMMARY }
+
+      # Switched on here, on CI's runner, and nowhere else: never on a developer's or a tester's
+      # PC, and never by the program or the installer. The positive control proves the record
+      # works: a program that does connect, run from a folder named as a setup's is, must be
+      # seen; the same program asked only for its version must not be.
+      - name: Connection auditing on (CI runner only), with a positive control
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          . installer\ci\audit.ps1
+          auditpol /set /subcategory:"Filtering Platform Connection" /success:enable /failure:enable
+          if ($LASTEXITCODE -ne 0) { throw "auditpol exited with $LASTEXITCODE" }
+          auditpol /get /subcategory:"Filtering Platform Connection"
+          $dir = Join-Path $env:RUNNER_TEMP 'is-CTRL0.tmp'
+          New-Item -ItemType Directory $dir | Out-Null
+          $ctl = Join-Path $dir 'control.tmp'
+          Copy-Item "$env:SystemRoot\System32\curl.exe" $ctl
+          function Run($arguments) {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $ctl
+            $psi.Arguments = $arguments
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $null = $p.StandardOutput.ReadToEnd()
+            $p.WaitForExit()
+            "control exited with $($p.ExitCode)"
+          }
+          $quiet = Measure-Connections 'control, asked only for its version' { Run '--version' }
+          if ($quiet.Count -ne 0) { throw 'the audit attributes a connection to a program that made none' }
+          $loud = Measure-Connections 'control, one deliberate connection to github.com' { Run '--silent --output NUL --max-time 20 https://github.com/' }
+          if ($loud.Count -lt 1) { throw 'the audit did not see a deliberate connection: a silent result below would prove nothing' }
+          "Connection audit: working. It saw the deliberate connection ($($loud.Count) event(s)) and none from the same program when it did not connect." >> $env:GITHUB_STEP_SUMMARY
+
+      # The runner image's own Inno Setup (some 6.x that changes with image updates) is removed,
+      # the pinned one is downloaded, and it is not run unless three checks hold: the SHA-256
+      # written above, the publisher's signature named exactly, and gh release verify-asset.
+      - name: Get the pinned Inno Setup and prove it is genuine
+        if: steps.scope.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer\ci\get-inno.ps1
+
+      # For the current account, no desktop icon, no .iss association: the smallest install.
+      # What it added is listed, so the owner sees it before installing it on a PC of their own.
+      - name: Install it silently; list what it added; did it contact anything?
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          . installer\ci\audit.ps1
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $before = @{
+            start = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+            desktop = @(Get-ChildItem "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+            classes = @(Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | ForEach-Object PSChildName)
+          }
+          $c = Measure-Connections 'the Inno Setup installer' {
+            $p = Start-Process -FilePath $env:INNO_FILE -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', '/TASKS=""' -Wait -PassThru
+            "the installer exited with $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { throw 'the Inno Setup installer failed' }
+          }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          if (-not (Test-Path $key)) { throw 'Inno Setup is not registered for the current account after the install' }
+          $p = Get-ItemProperty $key
+          $dir = $p.InstallLocation.TrimEnd('\')
+          '--- registered as (Installed apps entry, current account) ---'
+          $p | Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString | Format-List
+          if ($p.DisplayVersion -ne $env:INNO_VERSION) { throw "installed version is $($p.DisplayVersion), expected $env:INNO_VERSION" }
+          '--- program folder ---'
+          $files = @(Get-ChildItem $dir -Recurse -File)
+          "$dir : $($files.Count) files, $([int](($files | Measure-Object Length -Sum).Sum / 1MB)) MB"
+          Get-ChildItem $dir | ForEach-Object { if ($_.PSIsContainer) { "  $($_.Name)\  ($(@(Get-ChildItem $_.FullName -Recurse -File).Count) files)" } else { "  $($_.Name)" } }
+          '--- Start menu entries added ---'
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $before.start -notcontains $_.FullName } | ForEach-Object { "  $($_.FullName)" }
+          '--- desktop entries added ---'
+          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -File -ErrorAction SilentlyContinue | Where-Object { $before.desktop -notcontains $_.FullName } | ForEach-Object { "  $($_.FullName)" }
+          '--- file types and classes added for the current account (HKCU\Software\Classes) ---'
+          Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $before.classes -notcontains $_.PSChildName } | ForEach-Object { "  $($_.PSChildName)" }
+          '--- its own settings key ---'
+          "  HKCU\Software\Jordan Russell: $(Test-Path 'HKCU:\Software\Jordan Russell')"
+          if ($c.Count -ne 0) { throw 'the Inno Setup installer made or attempted a network connection' }
+          $iscc = Join-Path $dir 'ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "no compiler at $iscc" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+          "INNO_DIR=$dir" >> $env:GITHUB_ENV
+          "Inno Setup installed for the current account in $([int]$sw.Elapsed.TotalSeconds) s: $($files.Count) files. It contacted nothing." >> $env:GITHUB_STEP_SUMMARY
+
+      - name: The compiler's environment
+        if: steps.scope.outputs.build == 'true'
+        run: scripts\ci-msvc-env.ps1
+
+      # The tests use a debug build of the program: only a debug build accepts a planted
+      # settings file (DESIGN D22). Only the program is built here; its tests run in `build`.
+      # It is built twice: first as an older build (the version number changed, which also
+      # changes the build's identity), so that an upgrade over an older install can be tested.
+      # The compiler is inside the connection audit both times.
+      - name: Build the program (debug) and the test installers, an older one and this one
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          . installer\ci\audit.ps1
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          function Build-One($label) {
+            cmake --build --preset debug --target winperf-mcp
+            if ($LASTEXITCODE -ne 0) { throw "the build ($label) exited with $LASTEXITCODE" }
+            $found = Measure-Connections "the compiler, on winperf-mcp.iss ($label)" {
+              powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Test
+              "build-installer.ps1 exited with $LASTEXITCODE"
+            }
+            if ($found.Count -ne 0) { throw 'the Inno Setup compiler made or attempted a network connection' }
+          }
+          cmake --preset debug
+          $header = [System.IO.File]::ReadAllText('src\version.h')
+          if ($header -notmatch '#define\s+WP_SERVER_VERSION\s+"([0-9.]+)"') { throw 'no version in src\version.h' }
+          $now = $Matches[1]
+          [System.IO.File]::WriteAllText('src\version.h', $header.Replace("`"$now`"", '"0.0.1"'))
+          Build-One 'the older build, 0.0.1'
+          Copy-Item build\debug\winperf-mcp.exe (Join-Path $env:RUNNER_TEMP 'winperf-mcp-old.exe')
+          [System.IO.File]::WriteAllText('src\version.h', $header)
+          Build-One "this build, $now"
+          $old = Get-Item installer\out\winperf-mcp-setup-0.0.1-test.exe
+          $new = Get-Item "installer\out\winperf-mcp-setup-$now-test.exe"
+          if ((Get-FileHash $old).Hash -eq (Get-FileHash $new).Hash) { throw 'the older and the new installer are the same file' }
+          "SETUP=$($new.FullName)" >> $env:GITHUB_ENV
+          "SETUP_OLD=$($old.FullName)" >> $env:GITHUB_ENV
+          "APP_VERSION=$now" >> $env:GITHUB_ENV
+          "The program built twice and both test installers ($([int]($new.Length / 1KB)) KB) in $([int]$sw.Elapsed.TotalSeconds) s. The compiler contacted nothing." >> $env:GITHUB_STEP_SUMMARY
+
+      # What a person can see of Inno Setup in the setup program: the file's properties, and
+      # whether the words of the compiler's banner are in the files at all. (The setup proper
+      # is packed inside the .exe, so Inno Setup's own copy of it is searched as well.)
+      - name: What a tester sees of Inno Setup (recorded)
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          '--- the setup file''s properties ---'
+          (Get-Item $env:SETUP).VersionInfo | Format-List FileDescription, ProductName, ProductVersion, FileVersion, CompanyName, LegalCopyright, Comments, OriginalFilename
+          function Count-Text($file, $text) {
+            $bytes = [System.IO.File]::ReadAllBytes($file)
+            $ascii = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+            $wide = [System.Text.Encoding]::Unicode.GetString($bytes)
+            ([regex]::Matches($ascii, [regex]::Escape($text))).Count + ([regex]::Matches($wide, [regex]::Escape($text))).Count
+          }
+          foreach ($f in $env:SETUP, "$env:INNO_DIR\Setup.e32") {
+            foreach ($t in 'Non-commercial', 'commercial', 'About Setup', 'Inno Setup version', 'innosetup.com', 'jrsoftware.org') {
+              "{0}: '{1}' appears {2} time(s)" -f (Split-Path $f -Leaf), $t, (Count-Text $f $t)
+            }
+          }
+
+      # The installer itself, silently, the way a script would run it. The runner is always
+      # elevated, so the test build is told to go on where a released setup refuses (the first
+      # check shows that refusal). Every setup and uninstaller run is inside the connection
+      # audit, which also watches winperf-mcp.exe itself here.
+      - name: Install, verify and uninstall, both ways; nothing left; nothing contacted
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          . installer\ci\audit.ps1
+          $sw = [System.Diagnostics.Stopwatch]::StartNew()
+          $work = Join-Path $env:RUNNER_TEMP 'wp-setup-test'
+          New-Item -ItemType Directory $work | Out-Null
+          $cfg = Join-Path $work 'mcp_config.json'
+          $original = "{`n  `"mcpServers`": {`n    `"other`": {`"command`": `"x.exe`"}`n  }`n}`n"
+          $userDir = "$env:LOCALAPPDATA\Programs\winperf-mcp"
+          $userExe = "$userDir\winperf-mcp.exe"
+          $pfDir = "$env:ProgramFiles\winperf-mcp"
+          $pfExe = "$pfDir\winperf-mcp.exe"
+          $data = "$env:LOCALAPPDATA\winperf-mcp"
+          $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\winperf-mcp_is1'
+          $startMenu = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -File -ErrorAction SilentlyContinue).Count
+          $common = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          function Run-Audited($what, $file, $arguments) {
+            $found = Measure-Connections $what {
+              # A setup that waits for a click would wait until GitHub stops the job, hours later,
+              # and leave no log (run 48663461222, 2026-12-11). So each one gets five minutes; one
+              # that is still there is shown, with its own log, and stopped.
+              $proc = Start-Process -FilePath $file -ArgumentList $arguments -PassThru
+              $null = $proc.Handle
+              if (-not $proc.WaitForExit(300000)) {
+                "$what`: STILL RUNNING AFTER 5 MINUTES. The programs of this test that are running:"
+                Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'winperf|unins|setup|^_iu|^is-|\.tmp$' } | ForEach-Object { "  $($_.ProcessId) (started by $($_.ParentProcessId)) $($_.Name)  $($_.CommandLine)" }
+                'The windows that are open:'
+                Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "  $($_.Id) $($_.ProcessName): $($_.MainWindowTitle)" }
+                $logArg = @($arguments | Where-Object { $_ -like '/LOG=*' })
+                if ($logArg.Count -eq 1 -and (Test-Path $logArg[0].Substring(5))) { "The last lines of its log:"; Get-Content $logArg[0].Substring(5) -Tail 60 }
+                taskkill.exe /PID $proc.Id /T /F | Out-Null
+                throw "$what`: did not finish in 5 minutes and was stopped"
+              }
+              "$what`: exit code $($proc.ExitCode)"
+              $script:lastExit = $proc.ExitCode
+              Start-Sleep -Seconds 2
+            }
+            if ($found.Count -ne 0) { throw "$what`: a network connection was made or attempted" }
+          }
+          function Result($name) { $f = Join-Path $work $name; if (-not (Test-Path $f)) { throw "$name was not written" }; $t = [System.IO.File]::ReadAllText($f); Write-Host $t; $t }
+          function Need($text, $patterns) { foreach ($p in $patterns) { if ($text -notmatch $p) { throw "missing in the result: $p" } } }
+
+          '=== 0: the pages fit, at the normal text size and at two larger ones; a window is never scaled twice ==='
+          # CreateCustomForm scales the size it is given; a size scaled here as well made windows
+          # larger than the screen on a 150% display (the second laptop, 2026-12-10).
+          if (Select-String -Path installer\*.pas -Pattern 'CreateCustomForm\([^)]*Scale' -Quiet) { throw 'a window size is scaled before CreateCustomForm, which scales it again' }
+          # A line of an included .pas file that begins with a square bracket is read by the compiler
+          # as a section tag, even inside a comment ("Invalid section tag", run 48849157623).
+          if (Select-String -Path installer\*.pas -Pattern '^\s*\[' -Quiet) { throw 'a line of a .pas file begins with a square bracket: the compiler reads it as a section tag' }
+          [System.IO.File]::WriteAllText($cfg, $original)
+          $layouts = [ordered]@{ 'normal text' = $env:SETUP }
+          foreach ($points in 14, 18) {
+            powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Test -BigFont $points | Select-Object -Last 2
+            if ($LASTEXITCODE -ne 0) { throw "the test installer with $points-point text was not built" }
+            $layouts["$points-point text"] = (Get-ChildItem "installer\out\font$points\winperf-mcp-setup-*-test.exe").FullName
+          }
+          foreach ($name in $layouts.Keys) {
+            $report = "$work\layout-$($name -replace '\W', '').txt"
+            $p = Start-Process -FilePath $layouts[$name] -ArgumentList ($common + '/ALLOWELEVATEDFORTEST=yes', '/MODE=service', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg", "/LAYOUTCHECK=$report") -Wait -PassThru
+            if (-not (Test-Path $report)) { throw "$name`: no layout report (setup exited with $($p.ExitCode))" }
+            $said = [System.IO.File]::ReadAllText($report)
+            "$name`: $($said.Trim())"
+            if ($said -notmatch '^layout: ok') { throw "$name`: a page's layout has a problem" }
+            # Screen 2 has two layouts (Phase 14): each choice's text under it, or, where the page is too
+            # low for that (large text on a small screen, as the runner's at 18 point), the two choices
+            # together and both texts in one box that scrolls. The report says which. At the normal
+            # text size it must be the first: a change that pushes it into the box is a decision.
+            if ($said -notmatch '(?m)^screen 2: (each choice''s text under it|both texts in one box that scrolls) \(') { throw "$name`: the layout report does not say which layout screen 2 has" }
+            if ($said -notmatch '(?m)^screen 2: the labels need \d+ and \d+ of \d+ wide') { throw "$name`: the layout report does not say how wide screen 2's labels are" }
+            if ($name -eq 'normal text' -and $said -notmatch '(?m)^screen 2: each choice''s text under it') { throw 'at the normal text size screen 2 should have each choice''s text under it' }
+          }
+          if ((Test-Path $entry) -or (Test-Path $userDir)) { throw 'a layout check installed something' }
+
+          '=== 1: a setup started with administrator rights refuses, and changes nothing ==='
+          Run-Audited 'setup, elevated, not told to go on' $env:SETUP ($common + "/LOG=$work\refuse.log")
+          if ((Test-Path $entry) -or (Test-Path $userDir)) { throw 'a refused setup installed something' }
+          if (-not (Select-String -Path "$work\refuse.log" -Pattern 'started with administrator rights' -Quiet)) { throw 'the refusal is not in the log' }
+
+          '=== 2: for the AI assistant only ==='
+          [System.IO.File]::WriteAllText($cfg, $original)
+          Run-Audited 'setup, front-end only' $env:SETUP ($common + '/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg", "/RESULT=$work\front.txt", "/LOG=$work\front.log", '/COPYTEST=yes')
+          $t = Result 'front.txt'
+          Need $t @('^INSTALLED\r?\n', 'Unpacked the program', 'Antigravity: registered', 'ok    this is the installed copy, in %LOCALAPPDATA%', 'Every check passed\.', 'To remove it: Windows Settings')
+          if (-not (Test-Path $userExe) -or -not (Test-Path "$userDir\unins000.exe") -or -not (Test-Path $entry)) { throw 'the program, the uninstaller or the Installed apps entry is missing' }
+          if (Test-Path $pfExe) { throw 'a front-end-only install put something in Program Files' }
+          if ((Get-ItemProperty $entry).DisplayName -ne 'winperf-mcp') { throw 'the Installed apps entry has another name' }
+          $after = [System.IO.File]::ReadAllText($cfg)
+          if ($after -notmatch '"winperf"' -or $after -notmatch [regex]::Escape($userExe.Replace('\', '\\'))) { throw 'the planted settings file does not name the installed copy' }
+          if (-not (Select-String -Path "$work\front.log" -Pattern 'what will change' -Quiet)) { throw 'the list of changes is not in the log before the change' }
+          if (@(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -File -ErrorAction SilentlyContinue).Count -ne $startMenu) { throw 'a Start menu entry was added' }
+          # The Copy button's call. The screen shows real paths; what is copied is meant for a bug
+          # report, so it must be the same text with the account's and the PC's names masked.
+          $clip = Get-Clipboard -Raw
+          $masked = $t.Replace("\Users\$env:USERNAME\", '\Users\*\').Replace($env:USERNAME, '*').Replace($env:COMPUTERNAME, 'PC')
+          if ($t -notmatch [regex]::Escape($env:USERNAME)) { throw 'the result on screen should show the real path, with the account name' }
+          if ($null -eq $clip -or $clip.Trim() -ne $masked.Trim()) { throw 'the copied text is not the result with the names masked' }
+          if ($clip -match [regex]::Escape($env:USERNAME) -or $clip -match [regex]::Escape($env:COMPUTERNAME)) { throw 'the copied text holds the account name or the PC name' }
+          "COPY TEST: the copied text is the result with the account and PC names masked: True"
+          "Copy button: the copied text is masked (no account or PC name): True" >> $env:GITHUB_STEP_SUMMARY
+
+          '=== 3: uninstall it ==='
+          Run-Audited 'uninstaller, front-end only' "$userDir\unins000.exe" ($common + '/ALLOWELEVATEDFORTEST=yes', "/RESULT=$work\front-un.txt", "/LOG=$work\front-un.log")
+          $t = Result 'front-un.txt'
+          Need $t @('^REMOVED\r?\n', 'Nothing of winperf-mcp is left on this PC')
+          if ((Test-Path $userDir) -or (Test-Path $entry) -or (Test-Path $data)) { throw 'the program folder, the Installed apps entry or the data folder is left' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the planted settings file is not byte for byte what it was' }
+          if (@(Get-ChildItem $work -Filter 'mcp_config.json*').Count -ne 1) { throw 'a backup was left beside the settings file' }
+
+          '=== 4: with the background service ==='
+          Run-Audited 'setup, with the service' $env:SETUP ($common + '/ALLOWELEVATEDFORTEST=yes', '/MODE=service', '/PROCESSEVENTS=off', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg", "/RESULT=$work\svc.txt", "/LOG=$work\svc.log")
+          $t = Result 'svc.txt'
+          Need $t @('^INSTALLED\r?\n', 'approved\. The service step finished without error', 'Deleted the unpacked copy', 'Antigravity: registered',
+                    'ok    this is the installed copy: the service.s file in the Program Files folder', 'ok    the service is running',
+                    'ok    the service is the same build as this program', 'ok    the service.s token is write-restricted', 'Every check passed\.')
+          if (-not (Test-Path $pfExe)) { throw 'no program in Program Files' }
+          if (Test-Path $userExe) { throw 'the unpacked copy was not deleted: there would be two copies' }
+          if (-not (Test-Path "$userDir\unins000.exe") -or -not (Test-Path $entry)) { throw 'the uninstaller or the Installed apps entry is missing' }
+          if ((sc.exe query winperf-mcp | Out-String) -notmatch 'RUNNING') { throw 'the service is not running' }
+          if ([System.IO.File]::ReadAllText($cfg) -notmatch [regex]::Escape($pfExe.Replace('\', '\\'))) { throw 'the planted settings file does not name the Program Files copy' }
+          if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\winperf-mcp\Parameters').ProcessEvents -ne 0) { throw 'process events were not off as asked' }
+
+          '=== 5: uninstall it; one file until a restart ==='
+          Run-Audited 'uninstaller, with the service' "$userDir\unins000.exe" ($common + '/ALLOWELEVATEDFORTEST=yes', "/RESULT=$work\svc-un.txt", "/LOG=$work\svc-un.log")
+          $t = Result 'svc-un.txt'
+          Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW', 'ONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS', 'winperf-mcp\.exe\.removed-[0-9a-f]{8}', 'Everything else on the list was removed')
+          sc.exe query winperf-mcp | Out-Null
+          if ($LASTEXITCODE -ne 1060) { throw 'the service still exists' }
+          if ((Test-Path $userDir) -or (Test-Path $entry) -or (Test-Path $data) -or (Test-Path "$env:ProgramData\winperf-mcp")) { throw 'something of the install is left in the account or in ProgramData' }
+          $left = @(Get-ChildItem $pfDir)
+          if ($left.Count -ne 1 -or $left[0].Name -notmatch '^winperf-mcp\.exe\.removed-[0-9a-f]{8}$' -or $t -notmatch [regex]::Escape($left[0].FullName)) { throw 'Program Files should hold exactly the one renamed file the result names' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the planted settings file is not byte for byte what it was' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          # ---- running the installer again, changing the install, and an upgrade ----------------
+          # The exit code of a silent run (Phase 14): 0 only when the result's first line is on
+          # this list, the same list as FinishedFirstLine in installer\code_setup.pas (the test
+          # installer_results keeps the two in step), and 20 for every other first line. $own is
+          # given where Setup ends with a code of its own and never calls the script's function.
+          # Each call also says whether Inno Setup called GetCustomSetupExitCode, from Setup's log.
+          $finishedFirstLines = @("INSTALLED", "INSTALLED - NO AI APP WAS SET UP", "INSTALLED - ONE APP'S ENTRY WAS LEFT AS IT IS", "INSTALLED - RESTART WINDOWS ONCE")
+          function ExitRule($label, $text, $log, $own = $null) {
+            $first = ($text -split "\r?\n")[0]
+            $called = (Test-Path $log) -and [bool](Select-String -Path $log -Pattern 'GetCustomSetupExitCode was called' -SimpleMatch -Quiet)
+            if ($null -ne $own) { $want = $own } elseif ($finishedFirstLines -ccontains $first) { $want = 0 } else { $want = 20 }
+            Write-Host "exit rule: ${label}: exit code $($script:lastExit), expected $want; the result begins [$first]; Inno Setup called the script's function: $called"
+            if ($script:lastExit -ne $want) { throw "${label}: exit code $($script:lastExit), expected $want for a silent run whose result begins [$first]" }
+            if ($null -eq $own -and -not $called) { throw "${label}: Setup ended with 0 of its own, but its log does not show GetCustomSetupExitCode being called" }
+            if ($null -ne $own -and $called) { throw "${label}: Setup ended with its own code $own, and yet called GetCustomSetupExitCode: the build notes say it does not" }
+          }
+          function Install($label, $setup, $switches, $name, $own = $null) {
+            Run-Audited $label $setup ($common + @('/ALLOWELEVATEDFORTEST=yes') + $switches + @("/RESULT=$work\$name", "/LOG=$work\$name.log"))
+            $text = Result $name
+            ExitRule $label $text "$work\$name.log" $own
+            $text
+          }
+          function Uninstall($label, $name, $extra = @()) {
+            # unins000.exe starts a copy of itself and ends; the copy does the work. So the result
+            # file, which the copy writes last, is what says the removal is over (it used to be the
+            # two seconds Run-Audited sleeps, which was luck). A minute at most.
+            Remove-Item "$work\$name" -ErrorAction SilentlyContinue
+            Run-Audited $label "$userDir\unins000.exe" ($common + @('/ALLOWELEVATEDFORTEST=yes') + $extra + @("/RESULT=$work\$name", "/LOG=$work\$name.log"))
+            for ($i = 0; $i -lt 120 -and -not (Test-Path "$work\$name"); $i++) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep -Seconds 1
+            Result $name
+          }
+          function Names($path) { [System.IO.File]::ReadAllText($cfg) -match [regex]::Escape($path.Replace('\', '\\')) }
+          function ServiceGone { sc.exe query winperf-mcp | Out-Null; $LASTEXITCODE -eq 1060 }
+          $svc = @('/MODE=service', '/PROCESSEVENTS=off', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg")
+          $front = @('/MODE=frontend', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg")
+
+          '=== 6: the same installer again over the same install: nothing is duplicated ==='
+          $t = Install 'setup, with the service' $env:SETUP $svc 'again-1.txt'
+          Need $t @('^INSTALLED\r?\n', 'Every check passed\.')
+          $t = Install 'setup, with the service, again' $env:SETUP $svc 'again-2.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: already set up\. Nothing to do\.', 'Every check passed\.')
+          if (([regex]::Matches([System.IO.File]::ReadAllText($cfg), '"winperf"')).Count -ne 1) { throw 'the entry is there more than once' }
+          (Get-ChildItem $pfDir).Name
+          if (-not (Test-Path $pfExe) -or (Test-Path $userExe)) { throw 'the program should be in Program Files only' }
+          # the administrator step is repeated on a second run; the list of changes (screen 5, written to the log) must say so first
+          if (-not (Select-String -Path "$work\again-2.txt.log" -Pattern 'AS ADMINISTRATOR - Windows will ask once' -SimpleMatch -Quiet)) { throw 'the second run did not list the administrator step before doing it' }
+          if (@(Get-ChildItem $work -Filter 'mcp_config.json.winperf-backup-*').Count -ne 1) { throw 'the second run made another backup, or removed the first' }
+
+          '=== 7: the service, then "AI assistant only", the app unticked: the service goes, the entry is left and said to be ==='
+          [System.IO.File]::WriteAllText($cfg, [System.IO.File]::ReadAllText($cfg).Replace('"--stdio"', '"--stdio", "--no-log-file"'))
+          $t = Install 'setup, back to front-end only, app unticked' $env:SETUP @('/MODE=frontend', '/CLIENTS=none', "/CLIENTFILE=$cfg") 'back-1.txt'
+          Need $t @('^INSTALLED - ONE APP''S ENTRY WAS LEFT AS IT IS\r?\n', 'that is expected until the entry is moved', 'The background service was removed', 'Antigravity: the entry was left as it is\. It points at a copy of the program that is no longer there', '--register-client antigravity',
+                    'THE STATE OF THIS PC NOW', 'The background service: removed', 'ONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS', 'FAIL  Antigravity: the entry this program wrote names another copy')
+          if (-not (ServiceGone) -or -not (Test-Path $userExe) -or -not (Names $pfExe)) { throw 'the service should be gone, the program in the account, and the entry untouched' }
+          '--- and run again with the app ticked: the entry is moved, the added option kept ---'
+          $t = Install 'setup, front-end only, moving the entry' $env:SETUP $front 'back-2.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: the entry now starts the installed copy', 'names the installed copy, with options added since', 'Every check passed\.')
+          if (-not (Names $userExe) -or [System.IO.File]::ReadAllText($cfg) -notmatch '--no-log-file' -or $t -match 'no-log-file') { throw 'the entry should name the account copy, keep the added option, and the option should not be printed' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          '=== 8: "AI assistant only", then the service, with the prompt answered No, and with the step failing (both injected) ==='
+          $t = Install 'setup, to the service, prompt answered No' $env:SETUP ($svc + '/TESTFAIL=elevated-no') 'no.txt'
+          Need $t @('^NOT FINISHED\r?\n', 'the answer was No', 'The service was not installed and nothing in Program Files', 'THE STATE OF THIS PC NOW', 'The background service: not installed', 'What to do: run this installer again', 'Every check passed\.')
+          if (-not (ServiceGone) -or -not (Test-Path $userExe) -or (Test-Path $pfExe) -or -not (Names $userExe)) { throw 'after a No: no service, the program in the account, the entry still naming it' }
+          $t = Install 'setup, to the service, the step failing' $env:SETUP ($svc + '/TESTFAIL=elevated-fail') 'fail.txt'
+          Need $t @('^NOT FINISHED\r?\n', 'The service step reported an error', 'no AI app was changed', 'What to do: run this installer again')
+          if (-not (Test-Path $userExe) -or -not (Names $userExe)) { throw 'after a failed step: the program in the account, the entry still naming it' }
+
+          '=== 9: "AI assistant only", then the service: one copy, the entry moved with its option ==='
+          $t = Install 'setup, to the service' $env:SETUP $svc 'to-svc.txt'
+          Need $t @('^INSTALLED\r?\n', 'Deleted the unpacked copy', 'Antigravity: the entry now starts the installed copy', 'names the installed copy, with options added since', 'Every check passed\.')
+          if ((Test-Path $userExe) -or -not (Names $pfExe) -or [System.IO.File]::ReadAllText($cfg) -notmatch '--no-log-file') { throw 'one copy in Program Files, the entry naming it, the option kept' }
+
+          '=== 10: the service, then "AI assistant only", with a failure injected after the service is removed ==='
+          # 7 is Setup's own: "Preparing to Install" returned a text, so the unpack never started
+          $t = Install 'setup, back to front-end only, failing after the removal' $env:SETUP ($front + '/TESTFAIL=afterremoval') 'broken.txt' 7
+          Need $t @('^NOT FINISHED\r?\n', 'The background service was removed\. Then the program could not be unpacked', 'The background service: removed', 'The program for your AI assistant: not installed',
+                    'Antigravity: its entry was not moved\. It still points at the removed program', 'WHAT TO DO: run this installer again')
+          if (-not (ServiceGone) -or (Test-Path $userExe) -or -not (Names $pfExe) -or -not (Test-Path "$userDir\unins000.exe")) { throw 'the state is not what the text says: service gone, program not installed, entry not moved, uninstaller still there' }
+          '--- the one thing to do: run the installer again ---'
+          $t = Install 'setup, front-end only, after the failure' $env:SETUP $front 'recover.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: the entry now starts the installed copy', 'Every check passed\.')
+          if (-not (Test-Path $userExe) -or -not (Names $userExe)) { throw 'the second run did not finish the job' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+          $t = Uninstall 'uninstaller, after the changes' 'changes-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'after all the changes the planted settings file is not byte for byte what it was' }
+
+          '=== 11: an upgrade: this installer over an older build, with the service ==='
+          $t = Install 'setup of the older build' $env:SETUP_OLD $svc 'old.txt'
+          Need $t @('^INSTALLED\r?\n', 'Every check passed\.')
+          $oldHash = (Get-FileHash (Join-Path $env:RUNNER_TEMP 'winperf-mcp-old.exe')).Hash
+          if ((Get-FileHash $pfExe).Hash -ne $oldHash -or (Get-ItemProperty $entry).DisplayVersion -ne '0.0.1') { throw 'the older build is not what is installed' }
+          $t = Install 'setup, over the older build' $env:SETUP $svc 'upgrade.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: already set up\. Nothing to do\.', 'ok    the service is running', 'ok    the service is the same build as this program', 'Every check passed\.')
+          if ((Get-FileHash $pfExe).Hash -ne (Get-FileHash build\debug\winperf-mcp.exe).Hash) { throw 'the file in Program Files is not the new build' }
+          if ((Get-ItemProperty $entry).DisplayVersion -ne $env:APP_VERSION) { throw 'Installed apps does not show the new version' }
+          (Get-ChildItem $pfDir).Name
+          if (Test-Path $userExe) { throw 'the upgrade left a second copy' }
+          $t = Uninstall 'uninstaller, after the upgrade' 'upgrade-un.txt'
+          Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW', 'ONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS')
+          if (-not (ServiceGone) -or (Test-Path $userDir) -or (Test-Path $entry) -or (Test-Path $data)) { throw 'something is left after the last uninstall' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the planted settings file is not byte for byte what it was' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          '=== 12: found on the second laptop: no app set up; an empty settings file; a first install whose prompt is answered No ==='
+          '--- no AI app named: the title and a block of its own say so ---'
+          $t = Install 'setup, front-end only, no app' $env:SETUP @('/MODE=frontend', '/CLIENTS=none', "/CLIENTFILE=$cfg") 'noapp.txt'
+          Need $t @('^INSTALLED - NO AI APP WAS SET UP\r?\n', 'NO AI APP WAS SET UP\r?\nThe program is installed, but no AI app has been told about it', '--register-client claude-desktop', '--register-client antigravity', 'Every check passed\.')
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'an app was edited although none was named' }
+          $t = Uninstall 'uninstaller, after no app' 'noapp-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          if ($t -match 'System log') { throw 'the uninstall of an install without the service speaks of a service' }
+
+          '--- an empty settings file (a freshly installed Antigravity has 0 bytes) is an empty configuration; removed again it is exactly {} ---'
+          $empty = Join-Path $work 'empty_config.json'
+          foreach ($blank in '', " `r`n") {
+            [System.IO.File]::WriteAllText($empty, $blank)
+            $t = Install 'setup, front-end only, an empty settings file' $env:SETUP @('/MODE=frontend', '/CLIENTS=antigravity', "/CLIENTFILE=$empty") 'empty.txt'
+            Need $t @('^INSTALLED\r?\n', 'Antigravity: registered', 'Every check passed\.')
+            $j = [System.IO.File]::ReadAllText($empty) | ConvertFrom-Json
+            if ($j.mcpServers.winperf.command -ne $userExe) { throw 'the entry is not in the file that was empty' }
+            if (@(Get-ChildItem $work -Filter 'empty_config.json.winperf-backup-*').Count -ne 1) { throw 'no backup of the empty file was made' }
+            $t = Uninstall 'uninstaller, after the empty file' 'empty-un.txt'
+            Need $t @('^REMOVED\r?\n')
+            if ([System.IO.File]::ReadAllText($empty) -cne '{}') { throw "after removal the file that was empty should hold exactly {}, and holds: $([System.IO.File]::ReadAllText($empty))" }
+            if (@(Get-ChildItem $work -Filter 'empty_config.json.winperf-backup-*').Count -ne 0) { throw 'the backup of the empty file was left' }
+          }
+
+          '--- a first install, the prompt answered No (injected): a silent install cannot ask, and keeps ---'
+          $t = Install 'setup, first install, No, silent' $env:SETUP ($svc + '/TESTFAIL=elevated-no') 'first-no.txt'
+          Need $t @('^NOT FINISHED - KEPT FOR THE AI ASSISTANT ONLY \(A SILENT INSTALL CANNOT ASK\)\r?\n', 'the answer was No', 'Antigravity: registered', 'The background service: not installed')
+          if (-not (Test-Path $userExe) -or -not (ServiceGone) -or (Test-Path $pfExe)) { throw 'after a silent No: the program for the account, no service' }
+          $t = Uninstall 'uninstaller, after the silent No' 'first-no-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          '--- the person chooses to keep (the button, pressed by a test switch) ---'
+          $t = Install 'setup, first install, No, keep' $env:SETUP ($svc + '/TESTFAIL=elevated-no' + '/TESTCHOICE=keep') 'first-keep.txt'
+          Need $t @('^INSTALLED\r?\n', 'the answer was No', 'You chose to keep the install for your AI assistant only', 'Antigravity: registered', 'The background service: not installed', 'Every check passed\.')
+          if ($t -match 'What to do: run this installer again') { throw 'a kept install is finished: it should not say to run the installer again' }
+          if (-not (Test-Path $userExe) -or -not (Names $userExe)) { throw 'kept: the program and the entry should be there' }
+          $t = Uninstall 'uninstaller, after keep' 'first-keep-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          '--- the person chooses to remove: no AI app was touched, and nothing is left ---'
+          $t = Install 'setup, first install, No, remove' $env:SETUP ($svc + '/TESTFAIL=elevated-no' + '/TESTCHOICE=remove') 'first-remove.txt'
+          Need $t @('^REMOVED WHAT WAS JUST INSTALLED\r?\n', 'No AI app was changed', 'The uninstaller reported:\r?\nREMOVED')
+          if ((Test-Path $userDir) -or (Test-Path $entry) -or (Test-Path $data) -or -not (ServiceGone)) { throw 'removed: something of the install is left' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original -or @(Get-ChildItem $work -Filter 'mcp_config.json.winperf-backup-*').Count -ne 0) { throw 'removed: the settings file was touched' }
+
+          '=== 13: a silent run never waits on a window of the installer; the uninstaller''s Copy button and its window ==='
+          # /VERYSILENT alone, without /SUPPRESSMSGBOXES: before 2026-12-11 the three message boxes
+          # of the installer's own were still shown then, and a script would have waited on them.
+          # Each run below must end by itself (Run-Audited stops one that does not after five
+          # minutes), with its result in the file and the exit code stated.
+          $alone = '/VERYSILENT', '/NORESTART'
+          function Alone($label, $file, $switches, $name) {
+            Remove-Item "$work\$name" -ErrorAction SilentlyContinue
+            Run-Audited $label $file ($alone + $switches + @("/RESULT=$work\$name", "/LOG=$work\$name.log"))
+            for ($i = 0; $i -lt 120 -and -not (Test-Path "$work\$name"); $i++) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep -Seconds 1
+            Result $name
+          }
+          '--- Setup started as administrator (the runner always is): refused, exit code 1, nothing written but the result and the log ---'
+          $t = Alone 'setup, /VERYSILENT alone, as administrator' $env:SETUP @('/MODE=frontend') 'alone-refused.txt'
+          Need $t @('^winperf-mcp Setup cannot continue as administrator', 'Nothing was changed on this PC\.')
+          if ($script:lastExit -ne 1) { throw "a refused setup should end with exit code 1, and ended with $($script:lastExit)" }
+          if ((Test-Path $entry) -or (Test-Path $userDir) -or (Test-Path $data)) { throw 'a refused setup wrote something' }
+          '--- nothing ticked ---'
+          $t = Alone 'setup, /VERYSILENT alone, no app' $env:SETUP @('/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend', '/CLIENTS=none', "/CLIENTFILE=$cfg") 'alone-noapp.txt'
+          Need $t @('^INSTALLED - NO AI APP WAS SET UP\r?\n', 'Every check passed\.')
+          ExitRule 'setup, /VERYSILENT alone, no app' $t "$work\alone-noapp.txt.log"
+          '--- the uninstaller started as administrator: refused, a non-zero exit code, everything still in place ---'
+          $t = Alone 'uninstaller, /VERYSILENT alone, as administrator' "$userDir\unins000.exe" @() 'alone-un-refused.txt'
+          Need $t @('^The uninstaller was started with administrator rights', 'Nothing was changed on this PC\.')
+          "the refused uninstaller's exit code: $($script:lastExit)"
+          if ($script:lastExit -eq 0) { throw 'a refused uninstaller should end with a non-zero exit code' }
+          if (-not (Test-Path $userExe) -or -not (Test-Path $entry) -or -not (Test-Path "$userDir\unins000.exe")) { throw 'a refused uninstaller removed something' }
+          $t = Uninstall 'uninstaller, after the refusal' 'alone-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          '--- a first install, the prompt answered No (injected) ---'
+          $t = Alone 'setup, /VERYSILENT alone, first install, No' $env:SETUP (@('/ALLOWELEVATEDFORTEST=yes') + $svc + '/TESTFAIL=elevated-no') 'alone-no.txt'
+          Need $t @('^NOT FINISHED - KEPT FOR THE AI ASSISTANT ONLY \(A SILENT INSTALL CANNOT ASK\)\r?\n', 'Antigravity: registered')
+          # 20 since Phase 14. Until then this was 0, the defect recorded in the roadmap: a silent
+          # NOT FINISHED ended with 0. The first line of the result is still the full answer.
+          ExitRule 'setup, /VERYSILENT alone, first install, No' $t "$work\alone-no.txt.log"
+          if ($script:lastExit -ne 20) { throw 'a silent install that ends NOT FINISHED should end with exit code 20' }
+          $t = Uninstall 'uninstaller, after the silent No' 'alone-no-un.txt'
+          Need $t @('^REMOVED\r?\n')
+
+          '--- the service removed, then the unpack failing (injected): the text of the third message box, in a silent run ---'
+          # "The service was removed and the program was then not unpacked" had never been made
+          # to happen (Phase 14). /TESTFAIL=unpack-afterremoval stops Setup at the start of the
+          # unpack with Inno Setup's own Abort, which shows nothing. The run must end by itself,
+          # with the text in the /RESULT file and a non-zero exit code.
+          # NOT shown by this: a real unpack failure (a file in use, a full disk). There Inno
+          # Setup shows its own error box unless /SUPPRESSMSGBOXES was given (its help, "Setup
+          # Command Line Parameters"); that box is not one of the installer's own three.
+          $t = Install 'setup, with the service, before the unpack failure' $env:SETUP $svc 'unpack-svc.txt'
+          Need $t @('^INSTALLED\r?\n', 'Every check passed\.')
+          $t = Alone 'setup, /VERYSILENT alone, back to front-end only, the unpack failing' $env:SETUP (@('/ALLOWELEVATEDFORTEST=yes') + $front + '/TESTFAIL=unpack-afterremoval') 'alone-unpack.txt'
+          Need $t @('^NOT FINISHED\r?\n', 'The background service was removed\. Then the program could not be unpacked\.', 'The background service: removed', 'The program for your AI assistant: not installed',
+                    'Antigravity: its entry was not moved\. It still points at the removed program', 'WHAT TO DO: run this installer again')
+          if ($t -match 'injected by a test') { throw 'this is the text of the earlier failure (/TESTFAIL=afterremoval), not of the unpack' }
+          # 3, seen in CI run 48990069100 and pinned: in Inno Setup's help ("Setup Exit Codes") 3
+          # is a fatal error on the way from the wizard's pages into the actual installation.
+          # That is the code of the injected Abort at the start of the unpack, not of a real
+          # unpack failure, for which the help gives 4 (a fatal error during the installation)
+          # or 5 (a cancel or an Abort chosen there). Checked so that a change is noticed.
+          "the exit code of a silent run whose unpack was stopped after the service was removed: $($script:lastExit)"
+          if ($script:lastExit -ne 3) { throw "the exit code changed: $($script:lastExit), not 3. Read Inno Setup's exit codes, update the build notes, then this check." }
+          ExitRule 'setup, /VERYSILENT alone, back to front-end only, the unpack failing' $t "$work\alone-unpack.txt.log" 3
+          if (-not (ServiceGone) -or (Test-Path $userExe) -or -not (Names $pfExe) -or -not (Test-Path "$userDir\unins000.exe")) { throw 'the state is not what the text says: service gone, program not installed, entry not moved, uninstaller still there' }
+          '--- the one thing to do: run the installer again ---'
+          $t = Install 'setup, front-end only, after the unpack failure' $env:SETUP $front 'unpack-recover.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: the entry now starts the installed copy', 'Every check passed\.')
+          if (-not (Test-Path $userExe) -or -not (Names $userExe)) { throw 'the second run did not finish the job' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+          $t = Uninstall 'uninstaller, after the unpack failure' 'unpack-un.txt'
+          Need $t @('^REMOVED\r?\n')
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'after the unpack failure the planted settings file is not byte for byte what it was' }
+
+          '--- the uninstaller: a kept entry (Antigravity), [Copy this text], the window ---'
+          # The settings file is planted inside the account's folder, so that the result names
+          # the account: the screen (and /RESULT) show the real path, the copied text must not.
+          $keptDir = Join-Path $env:USERPROFILE 'wp-kept-test'
+          New-Item -ItemType Directory -Path $keptDir -Force | Out-Null
+          $keptCfg = Join-Path $keptDir 'mcp_config.json'
+          [System.IO.File]::WriteAllText($keptCfg, $original)
+          $t = Install 'setup, for the kept entry' $env:SETUP @('/MODE=frontend', '/CLIENTS=antigravity', "/CLIENTFILE=$keptCfg") 'kept.txt'
+          Need $t @('^INSTALLED\r?\n', 'Antigravity: registered')
+          # the person points the entry at something else: it is theirs now, and is kept
+          [System.IO.File]::WriteAllText($keptCfg, [System.IO.File]::ReadAllText($keptCfg).Replace('winperf-mcp.exe', 'winperf-mcp-edited.exe'))
+          $edited = [System.IO.File]::ReadAllText($keptCfg)
+          Set-Clipboard -Value 'nothing copied yet'
+          $t = Uninstall 'uninstaller, a kept entry, the Copy button' 'kept-un.txt' @("/CLIENTFILE=$keptCfg", '/COPYTEST=yes', "/LAYOUTCHECK=$work\ulayout-normal.txt")
+          Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW\r?\n\r?\nKEPT ON PURPOSE\r?\n\r?\nKEPT: AN ENTRY THAT IS YOURS\r?\n', 'To remove it: start Antigravity, open its list of MCP servers and use Delete on winperf\.', 'If it does not offer that: close Antigravity completely, make a copy of', [regex]::Escape($keptCfg))
+          if (([regex]::Matches($t, 'KEPT: AN ENTRY THAT IS YOURS')).Count -ne 1) { throw 'the kept entry is described more than once' }
+          if ([System.IO.File]::ReadAllText($keptCfg) -ne $edited) { throw 'the kept entry was touched' }
+          $clip = Get-Clipboard -Raw
+          $masked = $t.Replace("\Users\$env:USERNAME\", '\Users\*\').Replace($env:USERNAME, '*').Replace($env:COMPUTERNAME, 'PC')
+          if ($t -notmatch [regex]::Escape($env:USERNAME)) { throw 'the result on screen should show the real path, with the account name' }
+          if ($null -eq $clip -or $clip.Trim() -ne $masked.Trim()) { throw "the uninstaller's copied text is not the result with the names masked" }
+          if ($clip -match [regex]::Escape($env:USERNAME) -or $clip -match [regex]::Escape($env:COMPUTERNAME)) { throw "the uninstaller's copied text holds the account name or the PC name" }
+          "UNINSTALLER COPY TEST: the copied text is the result with the account and PC names masked: True"
+          "Uninstaller's Copy button: the copied text is masked (no account or PC name): True" >> $env:GITHUB_STEP_SUMMARY
+          Remove-Item $keptDir -Recurse -Force
+          '--- the uninstaller''s result window at the normal text size and at two larger ones ---'
+          foreach ($points in 14, 18) {
+            $t = Install "setup, $points-point text" $layouts["$points-point text"] @('/MODE=frontend', '/CLIENTS=none', "/CLIENTFILE=$cfg") "font$points.txt"
+            Need $t @('^INSTALLED - NO AI APP WAS SET UP\r?\n')
+            # Phase 14: a file of the person's in the data folder. The folder is kept on purpose, which
+            # is not a failure: the first line still begins with REMOVED, and the part has its heading.
+            New-Item -ItemType Directory -Path $data -Force | Out-Null
+            [System.IO.File]::WriteAllText("$data\notes.txt", 'a file of the person, not of this program')
+            $t = Uninstall "uninstaller, $points-point text, a kept folder" "font$points-un.txt" @('/COPYTEST=yes', "/LAYOUTCHECK=$work\ulayout-$points.txt")
+            Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW\r?\n\r?\nKEPT ON PURPOSE\r?\n\r?\nKEPT: its data folder \(%LOCALAPPDATA%\\winperf-mcp\), which holds 1 item\(s\) this program did not create\r?\n', ('The folder is ' + [regex]::Escape($data) + ': delete it yourself if you do not want it\.'), 'Everything else on the list was removed\.')
+            if ($t -match 'NOT ALL REMOVED|COULD NOT BE REMOVED|LEFT:') { throw 'a folder kept on purpose was described as something that could not be removed' }
+            if (-not (Test-Path "$data\notes.txt") -or (Test-Path $userDir)) { throw 'the state is not what the text says: the person''s file kept, the program gone' }
+            Remove-Item $data -Recurse -Force
+          }
+          foreach ($size in 'normal', '14', '18') {
+            $said = [System.IO.File]::ReadAllText("$work\ulayout-$size.txt")
+            "uninstaller window, $size`: $($said.Trim())"
+            if ($said -notmatch '^uninstaller layout: ok') { throw "the uninstaller's result window has a layout problem ($size)" }
+          }
+          '=== 14: the uninstaller when something could not be removed (Phase 14): the parts, their order, the first line ==='
+          # The uninstaller's exit code, as run 49115307885 first showed it: 1 when the result is NOT
+          # FINISHED (the uninstaller stops before it removes anything of its own, as a refusal
+          # does), 0 for every result where it ran to its end, NOT ALL REMOVED included. So the code
+          # does not tell a clean removal from one with something left: the first line does.
+          function UExit($label, $want) {
+            "${label}: exit code $($script:lastExit), expected $want"
+            if ($script:lastExit -ne $want) { throw "${label}: the uninstaller ended with exit code $($script:lastExit), expected $want" }
+          }
+          function InOrder($text, $parts) {
+            $at = -1
+            foreach ($part in $parts) {
+              $next = $text.IndexOf($part, $at + 1)
+              if ($next -lt 0) { throw "missing in the result, or not after what should come before it: $part" }
+              $at = $next
+            }
+          }
+          function UCopied($text, $label) {
+            $clip = Get-Clipboard -Raw
+            $masked = $text.Replace("\Users\$env:USERNAME\", '\Users\*\').Replace($env:USERNAME, '*').Replace($env:COMPUTERNAME, 'PC')
+            if ($null -eq $clip -or $clip.Trim() -ne $masked.Trim()) { throw "${label}: the uninstaller's copied text is not the result with the names masked" }
+            if ($clip -match [regex]::Escape($env:USERNAME) -or $clip -match [regex]::Escape($env:COMPUTERNAME)) { throw "${label}: the uninstaller's copied text holds the account name or the PC name" }
+            "${label}: the copied text is the result with the account and PC names masked: True"
+          }
+          function ULayout($name) {
+            $said = [System.IO.File]::ReadAllText("$work\$name")
+            "uninstaller window, ${name}: $($said.Trim())"
+            if ($said -notmatch '^uninstaller layout: ok') { throw "the uninstaller's result window has a layout problem ($name)" }
+          }
+          # A log that cannot be removed is made for real: the file at the log's place is held open by
+          # this test without leave to delete it, as an AI app that is still running holds it. (The
+          # file is written by the test. The program's own log, held the same way, is in the service
+          # job; what is tested here is what the uninstaller says about the program's line.)
+          function HoldLog {
+            New-Item -ItemType Directory -Path "$data\logs" -Force | Out-Null
+            [System.IO.File]::WriteAllText("$data\logs\frontend.log", 'a line of the log')
+            [System.IO.File]::Open("$data\logs\frontend.log", 'Open', 'Read', 'ReadWrite')
+          }
+          $logLine = 'LEFT: its log (frontend.log) could not be removed (Windows error 32)'
+          $logAdvice = "Usually a program has the file open. Close your AI apps, then delete the folder $data\logs yourself."
+
+          '--- a log held open, nothing else: only the first part ---'
+          $t = Install 'setup, for the held log' $env:SETUP $front 'held.txt'
+          Need $t @('^INSTALLED\r?\n')
+          Set-Clipboard -Value 'nothing copied yet'
+          $held = HoldLog
+          try { $t = Uninstall 'uninstaller, the log held open' 'held-un.txt' @('/COPYTEST=yes', "/LAYOUTCHECK=$work\ulayout-held.txt") } finally { $held.Close() }
+          UExit 'uninstaller, the log held open' 0
+          Need $t @('^NOT ALL REMOVED - 1 THING\(S\) COULD NOT BE REMOVED\r?\n\r?\nCOULD NOT BE REMOVED\r?\n\r?\nLEFT: its log ')
+          InOrder $t @($logLine, $logAdvice, 'Everything else on the list was removed.')
+          if ($t -match 'Also below|KEPT ON PURPOSE|ONE FILE REMAINS|run --uninstall-user') { throw 'the result names a part that is not there, or gives advice that needs the program' }
+          if (-not (Test-Path "$data\logs\frontend.log") -or (Test-Path $userDir) -or (Test-Path $entry)) { throw 'the state is not what the text says: the log still there, the program and its Installed apps entry gone' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the entry was not removed from the planted settings file' }
+          UCopied $t 'uninstaller, the log held open'
+          ULayout 'ulayout-held.txt'
+          Remove-Item $data -Recurse -Force
+
+          '--- all three parts at once, with the service: a held log, a kept entry and a kept folder, the file until the restart ---'
+          New-Item -ItemType Directory -Path $keptDir -Force | Out-Null
+          [System.IO.File]::WriteAllText($keptCfg, $original)
+          $t = Install 'setup, with the service, for the three parts' $env:SETUP @('/MODE=service', '/PROCESSEVENTS=off', '/CLIENTS=antigravity', "/CLIENTFILE=$keptCfg") 'three.txt'
+          Need $t @('^INSTALLED\r?\n')
+          [System.IO.File]::WriteAllText($keptCfg, [System.IO.File]::ReadAllText($keptCfg).Replace('winperf-mcp.exe', 'winperf-mcp-edited.exe'))
+          $edited = [System.IO.File]::ReadAllText($keptCfg)
+          [System.IO.File]::WriteAllText("$data\notes.txt", 'a file of the person, not of this program')
+          Set-Clipboard -Value 'nothing copied yet'
+          $held = HoldLog
+          try { $t = Uninstall 'uninstaller, the three parts' 'three-un.txt' @("/CLIENTFILE=$keptCfg", '/COPYTEST=yes', "/LAYOUTCHECK=$work\ulayout-three.txt") } finally { $held.Close() }
+          UExit 'uninstaller, the three parts' 0
+          Need $t @('^NOT ALL REMOVED - 1 THING\(S\) COULD NOT BE REMOVED\r?\nAlso below: what was kept on purpose, and what goes at the next restart\.\r?\n\r?\nCOULD NOT BE REMOVED\r?\n', 'winperf-mcp\.exe\.removed-[0-9a-f]{8}')
+          InOrder $t @("`nCOULD NOT BE REMOVED`r", $logLine, $logAdvice,
+                       "`nKEPT ON PURPOSE`r", 'KEPT: AN ENTRY THAT IS YOURS', 'To remove it: start Antigravity, open its list of MCP servers and use Delete on winperf.', $keptCfg,
+                       'KEPT: its data folder (%LOCALAPPDATA%\winperf-mcp), which holds 1 item(s) this program did not create', "The folder is ${data}: delete it yourself if you do not want it.",
+                       "`nONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS`r", 'Everything else on the list was removed.')
+          if (([regex]::Matches($t, 'LEFT:')).Count -ne 1 -or ([regex]::Matches($t, '(?m)^KEPT: ')).Count -ne 2) { throw 'the three parts should hold one thing that could not be removed and two kept on purpose' }
+          if (-not (ServiceGone) -or (Test-Path $userDir) -or (Test-Path $entry)) { throw 'the state is not what the text says: the service, the program in the account or its Installed apps entry is still there' }
+          if (-not (Test-Path "$data\logs\frontend.log") -or -not (Test-Path "$data\notes.txt") -or [System.IO.File]::ReadAllText($keptCfg) -ne $edited) { throw 'the state is not what the text says: the held log, the person''s file and the kept entry should all be as they were' }
+          UCopied $t 'uninstaller, the three parts'
+          ULayout 'ulayout-three.txt'
+          Remove-Item $data, $keptDir -Recurse -Force
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          '--- Setup''s "Remove what was just installed" when a log cannot be removed: Setup''s own text for that ---'
+          # A first install with the service, the prompt answered No, "remove" chosen, and at the
+          # log's place a file held open (left by an earlier install, say). The uninstaller ends
+          # NOT ALL REMOVED and removes itself, so Setup must not send the person to Installed apps.
+          $held = HoldLog
+          try { $t = Install 'setup, first install, No, remove, a log held open' $env:SETUP ($svc + '/TESTFAIL=elevated-no' + '/TESTCHOICE=remove') 'remove-held.txt' } finally { $held.Close() }
+          Need $t @('^NOT FINISHED\r?\n\r?\nWhat was just installed was removed, except what the uninstaller lists below\. The uninstaller itself is gone: what to do is under each line\.\r?\n\r?\nNOT ALL REMOVED - 1 THING\(S\) COULD NOT BE REMOVED\r?\n')
+          InOrder $t @($logLine, $logAdvice)
+          if ($t -match 'Installed apps, winperf-mcp, Uninstall') { throw 'Setup sends the person to an uninstaller that has removed itself' }
+          if ((Test-Path $userDir) -or (Test-Path $entry) -or -not (ServiceGone) -or -not (Test-Path "$data\logs\frontend.log")) { throw 'the state is not what the text says: everything removed except the held log' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the planted settings file was touched' }
+          Remove-Item $data -Recurse -Force
+
+          '--- the administrator step ending with an error, the service gone (/TESTFAIL=elevated-fail-service-gone: the step is run, its code is read as 1) ---'
+          $t = Install 'setup, with the service, for the failing step' $env:SETUP $svc 'unfail.txt'
+          Need $t @('^INSTALLED\r?\n')
+          $t = Uninstall 'uninstaller, the administrator step failing' 'unfail-un.txt' @('/TESTFAIL=elevated-fail-service-gone')
+          UExit 'uninstaller, the administrator step failing' 0
+          Need $t @('^NOT ALL REMOVED - 1 THING\(S\) COULD NOT BE REMOVED\r?\n\r?\nCOULD NOT BE REMOVED\r?\n\r?\nONE FILE COULD NOT BE REMOVED\r?\nWindows could not be asked to delete it \(the step''s exit code was 1\)')
+          InOrder $t @("Delete $pfDir yourself, as administrator.", 'Everything else on the list was removed.')
+          if ($t -match 'Also below|KEPT ON PURPOSE|ONE FILE REMAINS') { throw 'the result names a part that is not there' }
+          if ($t -cmatch 'own window' -or $t -notmatch 'exit code was 1\)\. A silent run does not keep the step''s own lines, which say why\. Delete ') { throw 'a silent result should say that the step''s lines were not kept, and not point at a window' }
+          if (-not (ServiceGone) -or (Test-Path $userDir) -or (Test-Path $entry) -or -not (Test-Path $pfDir)) { throw 'the state is not what the text says: the service and the account''s part gone, the folder in Program Files still there' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the entry was not removed from the planted settings file' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          '--- the administrator step ending with an error, the service still there (/TESTFAIL=elevated-fail-service-stays: the step is not run, its code is read as 1) ---'
+          $t = Install 'setup, with the service, for the failing step that leaves the service' $env:SETUP $svc 'unstay.txt'
+          Need $t @('^INSTALLED\r?\n')
+          $t = Uninstall 'uninstaller, the administrator step failing, the service still there' 'unstay-un.txt' @('/TESTFAIL=elevated-fail-service-stays')
+          UExit 'uninstaller, the administrator step failing, the service still there' 1
+          Need $t @('^NOT FINISHED\r?\n', 'The service was not removed: the administrator step ended with an error \(exit code 1\)', 'What belongs to your account was removed', 'The service is still installed\.', 'The uninstaller and its "Installed apps" entry stay, so that Uninstall can be run again\.')
+          if ($t -match 'NOT ALL REMOVED|ONE FILE COULD NOT BE REMOVED|KEPT ON PURPOSE|ONE FILE REMAINS') { throw 'a service that is still there was described as one file that could not be removed, or a part is named that is not there' }
+          if ($t -cmatch 'own window' -or $t -notmatch '\(exit code 1\)\. A silent run does not keep the step''s own lines, which say why: the command below, in an administrator terminal, shows them\.') { throw 'a silent result should say that the step''s lines were not kept, and not point at a window' }
+          if ($t -match 'is below|\(below\)' -or $t -notmatch 'What belongs to your account was removed\. The service is still installed\.') { throw 'nothing follows in this result, so it should not say that something is below' }
+          if ((ServiceGone) -or -not (Test-Path $pfExe) -or -not (Test-Path "$userDir\unins000.exe") -or -not (Test-Path $entry)) { throw 'the state is not what the text says: the service, its program, the uninstaller and the Installed apps entry should all still be there' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'what belongs to the account was not removed: the entry is still in the planted settings file' }
+          $t = Uninstall 'uninstaller, after the failing step' 'unstay-un2.txt'
+          Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW\r?\n\r?\nONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS\r?\n', 'Everything else on the list was removed\.')
+          if (-not (ServiceGone) -or (Test-Path $userDir) -or (Test-Path $entry)) { throw 'the second run did not finish the removal' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+
+          '--- Windows'' prompt answered No (/TESTFAIL=elevated-no): NOT FINISHED, the uninstaller stays, and the next run finishes ---'
+          $t = Install 'setup, with the service, for the No' $env:SETUP $svc 'unno.txt'
+          Need $t @('^INSTALLED\r?\n')
+          # a file of the person's in the data folder, so that a part follows NOT FINISHED and the text says so
+          [System.IO.File]::WriteAllText("$data\notes.txt", 'a file of the person, not of this program')
+          $t = Uninstall 'uninstaller, the prompt answered No' 'unno-un.txt' @('/TESTFAIL=elevated-no')
+          UExit 'uninstaller, the prompt answered No' 1
+          Need $t @('^NOT FINISHED\r?\n', 'the answer was No \(Windows error 1223\)\. What belongs to your account was removed\. What was kept on purpose or could not be removed is below\. The service still runs\.', 'The uninstaller and its "Installed apps" entry stay, so that Uninstall can be run again\.\r?\n\r?\nKEPT ON PURPOSE\r?\n\r?\nKEPT: its data folder ')
+          # (the headings as whole lines, in capitals: the text itself says "could not be removed is below")
+          if ($t -cmatch '(?m)NOT ALL REMOVED|^COULD NOT BE REMOVED\r?$|ONE FILE REMAINS|\(below\)') { throw 'NOT FINISHED names a part that is not there' }
+          if (-not (Test-Path "$data\notes.txt")) { throw 'the person''s file is gone' }
+          Remove-Item $data -Recurse -Force
+          if ((ServiceGone) -or -not (Test-Path $pfExe) -or -not (Test-Path "$userDir\unins000.exe") -or -not (Test-Path $entry)) { throw 'the state is not what the text says: the service, its program, the uninstaller and the Installed apps entry should all still be there' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'what belongs to the account was not removed: the entry is still in the planted settings file' }
+          $t = Uninstall 'uninstaller, after the No' 'unno-un2.txt'
+          Need $t @('^REMOVED, WITH 1 THING\(S\) FOR YOU TO KNOW\r?\n\r?\nONE FILE REMAINS UNTIL WINDOWS NEXT RESTARTS\r?\n', 'Everything else on the list was removed\.')
+          if (-not (ServiceGone) -or (Test-Path $userDir) -or (Test-Path $entry)) { throw 'the second run did not finish the removal' }
+          cmd.exe /c "rmdir /s /q `"$pfDir`""
+          Remove-Item installer\out\font14, installer\out\font18 -Recurse -Force
+          if ((Test-Path $userDir) -or (Test-Path $entry) -or (Test-Path $data)) { throw 'something is left after part 14' }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $original) { throw 'the planted settings file is not byte for byte what it was' }
+          $global:LASTEXITCODE = 0
+          "Installer test (14 parts; the pages' layout at three text sizes; the copied text masked, Setup's and the uninstaller's; a silent run ends by itself): refuse; each install and its removal; the same install again; changing the install both ways, with a No, a failed step and a failure after the service is removed; an upgrade over an older build): passed in $([int]$sw.Elapsed.TotalSeconds) s. No setup, uninstaller or winperf-mcp.exe contacted anything." >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Installer logs (on failure)
+        if: failure() && steps.scope.outputs.build == 'true'
+        run: |
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'wp-setup-test') -ErrorAction SilentlyContinue | ForEach-Object { "=== $($_.Name) ==="; Get-Content $_.FullName -ErrorAction SilentlyContinue | Select-Object -Last 120 }
+
+      # How to remove it again, and what stays behind.
+      - name: Uninstall Inno Setup; list what is left
+        if: steps.scope.outputs.build == 'true' && always()
+        run: |
+          . installer\ci\audit.ps1
+          if (-not $env:INNO_DIR) { 'Inno Setup was not installed by this job'; exit 0 }
+          $c = Measure-Connections 'the Inno Setup uninstaller' {
+            $p = Start-Process -FilePath "$env:INNO_DIR\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+            "the uninstaller exited with $($p.ExitCode)"
+            Start-Sleep -Seconds 3
+          }
+          "program folder left: $(Test-Path $env:INNO_DIR)"
+          if (Test-Path $env:INNO_DIR) { Get-ChildItem $env:INNO_DIR -Recurse | ForEach-Object { "  left: $($_.FullName)" } }
+          "Installed apps entry left: $(Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1')"
+          "its settings key left: $(Test-Path 'HKCU:\Software\Jordan Russell')"
+          'Start menu entries left:'
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Inno Setup' } | ForEach-Object { "  $($_.FullName)" }
+          if ($c.Count -ne 0) { throw 'the Inno Setup uninstaller made or attempted a network connection' }
+
+  # The real installer, from the release build that `build` made (no second build of the
+  # program). It proves that what would be released has none of the test-only switches, and
+  # keeps the file with the run. The file is UNSIGNED and is kept for 14 days; it is a build
+  # to look at, not a release.
+  installer_release:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      # the fingerprint of the program this job packed and tested; the signing job compares its
+      # own copy with it before signing
+      exe_sha256: ${{ steps.exehash.outputs.sha256 }}
+      # the fingerprint of the skill's zip this job packed and checked; the release job compares
+      # its own copy with it before it creates anything
+      skill_sha256: ${{ steps.dryrun.outputs.skill_sha256 }}
+    env:
+      INNO_VERSION: '6.7.4'
+      INNO_URL: 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+      INNO_SHA256: 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+      INNO_PUBLISHER: 'Pyrsys B.V.'
+      DLIB_VERSION: '1.0.128'
+      DLIB_URL: 'https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/1.0.128/microsoft.artifactsigning.client.1.0.128.nupkg'
+      DLIB_SHA256: '74bd7d27e6ce1051409c38d9b46bc8df0400ecd643d51ffbf2ac00869061e40b'
+      DLIB_PUBLISHER: 'Microsoft Corporation'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Does this run build the installer?
+        id: scope
+        run: |
+          $build = $true
+          if ('${{ github.event_name }}' -eq 'pull_request') {
+            $changed = @(git diff --name-only HEAD^1 HEAD)
+            $build = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' }).Count -gt 0
+          }
+          "build=$($build.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.scope.outputs.build == 'true'
+        with:
+          name: winperf-mcp-release
+          path: build/release
+
+      - name: The program's fingerprint, for the signing job
+        id: exehash
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          $h = (Get-FileHash build\release\winperf-mcp.exe -Algorithm SHA256).Hash.ToLower()
+          "winperf-mcp.exe (release, unsigned): SHA-256 $h"
+          "sha256=$h" >> $env:GITHUB_OUTPUT
+
+      - name: Get the pinned Inno Setup, prove it is genuine, install it
+        if: steps.scope.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer\ci\get-inno.ps1 -Install
+
+      - name: Build the installer from the release build; its file properties
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
+          if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 exited with $LASTEXITCODE" }
+          $setup = @(Get-ChildItem installer\out\winperf-mcp-setup-*.exe | Where-Object { $_.Name -notmatch '-test\.exe$' })
+          if ($setup.Count -ne 1) { throw 'the installer was not built' }
+          $v = $setup[0].VersionInfo
+          $v | Format-List FileDescription, ProductName, ProductVersion, FileVersion, CompanyName, LegalCopyright, Comments
+          $header = [System.IO.File]::ReadAllText('src\version.h')
+          if ($header -notmatch '#define\s+WP_SERVER_VERSION\s+"([0-9.]+)"') { throw 'no version in src\version.h' }
+          if ($v.ProductVersion.Trim() -ne $Matches[1]) { throw "the file's product version is '$($v.ProductVersion)', the program's is $($Matches[1])" }
+          if ($v.LegalCopyright.Trim() -ne 'RacerX64') { throw "the copyright line is '$($v.LegalCopyright)'" }
+          if ($v.Comments -notmatch 'Inno Setup') { throw 'the "built with Inno Setup" comment is gone; its licence asks for it to stay' }
+          "SETUP=$($setup[0].FullName)" >> $env:GITHUB_ENV
+
+      # What a release would hold besides this setup, and the command that would create its
+      # draft (Phase 14, item 2): a dry run on this job's own unsigned setup. Nothing is
+      # created and gh is not called. This job has no permission to create a release. The tag
+      # is made up from the setup's own version. Three runs: as a release, as an rc, and with
+      # a SHA-256 that is not the setup's, which must stop before anything is written.
+      - name: What a release would hold, as a dry run (nothing is created)
+        id: dryrun
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-skill.ps1 -Out build\skill\winperf-diagnostics-skill.zip
+          if ($LASTEXITCODE -ne 0) { throw "package-skill.ps1 exited with $LASTEXITCODE" }
+          $zip = 'build\skill\winperf-diagnostics-skill.zip'
+          if ((Split-Path -Leaf $env:SETUP) -notmatch '^winperf-mcp-setup-(\d+\.\d+\.\d+)\.exe$') { throw "the setup's name holds no version: $env:SETUP" }
+          $tag = "v$($Matches[1])"
+          $setupHash = (Get-FileHash $env:SETUP -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "skill_sha256=$zipHash" >> $env:GITHUB_OUTPUT
+          foreach ($t in $tag, "$tag-rc1") {
+            "=== a dry run for the made-up tag $t ==="
+            $out = Join-Path $env:RUNNER_TEMP "draft-$t"
+            powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $t -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun
+            if ($LASTEXITCODE -ne 0) { throw "the dry run for $t exited with $LASTEXITCODE" }
+            if (-not (Test-Path "$out\SHA256SUMS.txt") -or -not (Test-Path "$out\release-notes.md")) { throw "the dry run for $t did not write the checksums and the notes" }
+          }
+          '=== the same in PowerShell 7 ==='
+          $out = Join-Path $env:RUNNER_TEMP 'draft-pwsh'
+          pwsh -NoProfile -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw "the dry run in PowerShell 7 exited with $LASTEXITCODE" }
+          if ((Get-FileHash "$out\SHA256SUMS.txt").Hash -ne (Get-FileHash (Join-Path $env:RUNNER_TEMP "draft-$tag\SHA256SUMS.txt")).Hash) { throw 'PowerShell 7 wrote another SHA256SUMS.txt than Windows PowerShell 5.1' }
+          '=== a setup that is not the verified one: must stop before anything is written ==='
+          $out = Join-Path $env:RUNNER_TEMP 'draft-mismatch'
+          $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 ('0' * 64) -SkillZip $zip -SkillSha256 $zipHash -OutDir $out -DryRun | Out-String
+          $code = $LASTEXITCODE
+          $said
+          if ($code -ne 1 -or $said -notmatch 'is not the file the signing job verified' -or (Test-Path $out)) { throw "a mismatch should end with exit code 1 and its reason, with nothing written (exit code $code)" }
+          $global:LASTEXITCODE = 0
+
+      # Three proofs that the test-only switches are not in a release:
+      #  1. in the script, each one is written only between "#ifdef TestBuild" and "#endif";
+      #  2. the real setup, told to go on although it is elevated, still refuses (the runner is
+      #     always elevated, so this is also all a runner can do with a real setup);
+      #  3. the release build of the program refuses a planted settings file, and does not
+      #     touch it (DESIGN D22).
+      - name: The test-only switches are not in a release
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          $bad = @()
+          foreach ($f in Get-ChildItem installer\*.iss, installer\*.pas) {
+            $inside = 0
+            $n = 0
+            foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
+              $n++
+              if ($line -match '^\s*#ifdef\s+TestBuild') { $inside++ }
+              elseif ($line -match '^\s*#endif') { if ($inside -gt 0) { $inside-- } }
+              elseif ($inside -eq 0 -and $line -match "param:CLIENTFILE|param:LAYOUTCHECK|'(ALLOWELEVATEDFORTEST|TESTFAIL|TESTCHOICE|COPYTEST)'") { $bad += "$($f.Name):$n" }
+            }
+          }
+          if ($bad.Count -gt 0) { throw "a test-only switch is used outside #ifdef TestBuild: $($bad -join ', ')" }
+          'in the script, the test-only switches are inside #ifdef TestBuild only'
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend' -Wait -PassThru
+          "the real setup, elevated and told to go on: exit code $($p.ExitCode)"
+          if ($p.ExitCode -eq 0 -or (Test-Path "$env:LOCALAPPDATA\Programs\winperf-mcp") -or (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\winperf-mcp_is1')) { throw 'a real setup went on with administrator rights' }
+          # The same with the newer failure switch (Phase 14): a real setup has no code for it.
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend', '/TESTFAIL=unpack-afterremoval' -Wait -PassThru
+          "the real setup, elevated, told to go on and given /TESTFAIL=unpack-afterremoval: exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 1 -or (Test-Path "$env:LOCALAPPDATA\Programs\winperf-mcp") -or (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\winperf-mcp_is1')) { throw 'a real setup given the failure switch did not refuse as every real setup does here' }
+          # The real setup, /VERYSILENT alone (no /SUPPRESSMSGBOXES), given the two switches that
+          # open the choice in a test build. It must end by itself: here it is refused as
+          # administrator, as every real setup on a runner is, so what this shows is that no
+          # window waits and that the refusal reaches the /RESULT file with exit code 1. That
+          # /TESTCHOICE does nothing in a release rests on the scan above: its code is not there.
+          $r = Join-Path $env:RUNNER_TEMP 'release-silent.txt'
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/NORESTART', '/MODE=service', '/TESTCHOICE=keep', '/TESTFAIL=elevated-no', "/RESULT=$r" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { taskkill.exe /PID $p.Id /T /F | Out-Null; throw 'the real setup, silent, did not end by itself: a window is waiting' }
+          "the real setup, /VERYSILENT alone with /TESTCHOICE: ended by itself, exit code $($p.ExitCode)"
+          if ($p.ExitCode -ne 1) { throw 'a refused real setup should end with exit code 1' }
+          if (-not (Test-Path $r) -or [System.IO.File]::ReadAllText($r) -notmatch '^winperf-mcp Setup cannot continue as administrator') { throw 'the refusal is not in the /RESULT file' }
+          if ((Test-Path "$env:LOCALAPPDATA\Programs\winperf-mcp") -or (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\winperf-mcp_is1')) { throw 'a refused real setup wrote something' }
+          $cfg = Join-Path $env:RUNNER_TEMP 'planted.json'
+          $text = "{`n  `"mcpServers`": {}`n}`n"
+          [System.IO.File]::WriteAllText($cfg, $text)
+          foreach ($arguments in @('--register-client', 'antigravity', '--client-file', $cfg), @('--list-clients', '--client-file', $cfg)) {
+            cmd.exe /c "build\release\winperf-mcp.exe $($arguments -join ' ') >nul 2>&1"
+            "release build, $($arguments[0]) with --client-file: exit code $LASTEXITCODE"
+            if ($LASTEXITCODE -ne 2) { throw 'a release build of the program accepted --client-file' }
+          }
+          if ([System.IO.File]::ReadAllText($cfg) -ne $text) { throw 'the planted file was changed by a release build' }
+          $global:LASTEXITCODE = 0
+
+      # ---- signing: everything that can be proven without signing anything real ------------
+      # The real signing job (release_signed, at the end of this file) runs only for a tag. So
+      # that a tag's run is not the first time its mechanics are tried, these steps run them here
+      # with a throwaway certificate made on this runner: the Sign Tool inside the compiler, the
+      # signed uninstaller, the checks, and the refusal of a commit that is not on main. Nothing
+      # made here is kept, and this job has no access to Azure.
+      - name: What the signing job will find on a runner (recorded)
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          'signtool.exe versions in the Windows SDK:'
+          Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'x64\signtool.exe') } | ForEach-Object { "  $($_.Name)" }
+          '.NET runtimes (Microsoft''s signing library needs the .NET 8 runtime):'
+          dotnet --list-runtimes | ForEach-Object { "  $_" }
+          $help = (az login --help | Out-String)
+          foreach ($option in '--service-principal', '--federated-token', '--allow-no-subscriptions') {
+            "az login has ${option}: $($help -match [regex]::Escape($option))"
+            if ($help -notmatch [regex]::Escape($option)) { throw "the Azure CLI on this runner has no $option" }
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Get Microsoft's signing library, pinned, and prove it genuine (not used here)
+        if: steps.scope.outputs.build == 'true'
+        run: installer\ci\get-dlib.ps1
+
+      - name: A tag on a commit that is not on main is refused; a commit on main is accepted
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          git fetch --quiet origin main
+          $onMain = (git rev-parse origin/main).Trim()
+          # a commit that exists but is on no branch: the same files as main's tip, one step further
+          $stray = (git -c user.name=ci -c user.email=ci@example.com commit-tree "$onMain^{tree}" -p $onMain -m 'not on main').Trim()
+          installer\ci\tag-on-main.ps1 $onMain
+          if ($LASTEXITCODE -ne 0) { throw 'a commit on main was refused' }
+          installer\ci\tag-on-main.ps1 $stray
+          if ($LASTEXITCODE -eq 0) { throw 'a commit that is not on main was accepted' }
+          $global:LASTEXITCODE = 0
+
+      - name: The signing mechanics, with a throwaway certificate made on this runner
+        if: steps.scope.outputs.build == 'true'
+        shell: powershell
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'wp-selftest'
+          New-Item -ItemType Directory $work | Out-Null
+          # A certificate that exists only on this runner, for one day. It is added to this
+          # runner's trusted roots so that Windows calls its signatures valid, as it will the
+          # real ones; the runner is thrown away after the job.
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=winperf-mcp CI self-test (not a publisher)' -KeyAlgorithm RSA -KeyLength 3072 -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          Export-Certificate -Cert $cert -FilePath "$work\selftest.cer" | Out-Null
+          Import-Certificate -FilePath "$work\selftest.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath "$work\selftest.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          $env:WP_SIGN_MODE = 'selftest'
+          $env:WP_SIGN_THUMBPRINT = $cert.Thumbprint
+          $thumb = $cert.Thumbprint
+
+          '=== the checks refuse what they should ==='
+          installer\ci\check-signed.ps1 build\release\winperf-mcp.exe -Thumbprint $thumb
+          if ($LASTEXITCODE -eq 0) { throw 'an unsigned file passed the check' }
+
+          '=== the program: signed, checked, and still the same program ==='
+          $exe = "$work\winperf-mcp.exe"
+          Copy-Item build\release\winperf-mcp.exe $exe
+          $before = (& build\release\winperf-mcp.exe --version | Out-String).Trim()
+          installer\ci\sign.ps1 $exe
+          if ($LASTEXITCODE -ne 0) { throw 'signing the program failed' }
+          installer\ci\check-signed.ps1 $exe -Thumbprint $thumb
+          if ($LASTEXITCODE -ne 0) { throw 'the signed program did not pass the check' }
+          installer\ci\check-signed.ps1 $exe -Thumbprint ('0' * 40)
+          if ($LASTEXITCODE -eq 0) { throw 'a file signed by someone else passed the check' }
+          installer\ci\check-signed.ps1 $exe -Thumbprint $thumb -RequireTimestamp
+          if ($LASTEXITCODE -eq 0) { throw 'a signature without a timestamp passed a check that requires one' }
+          $after = (& $exe --version | Out-String).Trim()
+          "before signing: $before    after: $after"
+          if ($before -ne $after -or -not $after) { throw 'the signed program does not answer as the unsigned one did' }
+
+          '=== the publisher by name, the way the signing job checks it ==='
+          installer\ci\check-signed.ps1 $exe -Publisher 'winperf-mcp CI self-test (not a publisher)'
+          if ($LASTEXITCODE -ne 0) { throw 'the right publisher name did not pass' }
+          installer\ci\check-signed.ps1 $exe -Publisher 'winperf-mcp CI self-test'
+          if ($LASTEXITCODE -eq 0) { throw 'a publisher name that is only the beginning of the real one passed' }
+          installer\ci\check-signed.ps1 $exe -Publisher 'WINPERF-MCP CI SELF-TEST (NOT A PUBLISHER)'
+          if ($LASTEXITCODE -eq 0) { throw 'a publisher name in other letter case passed' }
+
+          '=== a key that is not RSA is refused (Smart App Control does not accept ECC signatures) ==='
+          $ecc = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=winperf-mcp CI self-test ECC (not a publisher)' -KeyAlgorithm ECDSA_nistP256 -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          Export-Certificate -Cert $ecc -FilePath "$work\selftest-ecc.cer" | Out-Null
+          Import-Certificate -FilePath "$work\selftest-ecc.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath "$work\selftest-ecc.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          $eccExe = "$work\winperf-mcp-ecc.exe"
+          Copy-Item build\release\winperf-mcp.exe $eccExe
+          $env:WP_SIGN_THUMBPRINT = $ecc.Thumbprint
+          installer\ci\sign.ps1 $eccExe
+          $env:WP_SIGN_THUMBPRINT = $thumb
+          if ($LASTEXITCODE -ne 0) { throw 'the file could not be signed with the ECC certificate, so the refusal cannot be shown' }
+          $said = (& installer\ci\check-signed.ps1 $eccExe -Thumbprint $ecc.Thumbprint 6>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Write-Host $said
+          if ($code -eq 0) { throw 'a signature made with a key that is not RSA passed the check' }
+          if ($said -notmatch 'signature: Valid' -or $said -notmatch 'publisher: as expected' -or $said -notmatch 'not RSA') { throw 'the ECC-signed file was refused, but not for its key alone' }
+          Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher, Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $ecc.Thumbprint } | Remove-Item
+
+          '=== the compiler signs Setup and the uninstaller itself (its Sign Tool) ==='
+          powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -SelfTest -ExePath $exe
+          if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 -SelfTest exited with $LASTEXITCODE" }
+          'files the compile left under installer\out:'
+          Get-ChildItem installer\out -Recurse -File | ForEach-Object { "  $($_.FullName.Substring((Resolve-Path installer\out).Path.Length + 1))   $($_.Length) bytes" }
+          $setup = @(Get-ChildItem installer\out\selftest\winperf-mcp-setup-*-test.exe)
+          if ($setup.Count -ne 1) { throw 'the self-test setup was not built' }
+          installer\ci\check-signed.ps1 $setup[0].FullName -Thumbprint $thumb
+          if ($LASTEXITCODE -ne 0) { throw 'the setup is not signed by the compiler' }
+
+          '=== installed: the uninstaller it puts on the PC is signed, and it uninstalls ==='
+          $userDir = "$env:LOCALAPPDATA\Programs\winperf-mcp"
+          $common = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLOWELEVATEDFORTEST=yes'
+          $p = Start-Process -FilePath $setup[0].FullName -ArgumentList ($common + '/MODE=frontend', '/CLIENTS=none', "/RESULT=$work\install.txt", "/LOG=$work\install.log") -Wait -PassThru
+          "setup: exit code $($p.ExitCode)"
+          $t = [System.IO.File]::ReadAllText("$work\install.txt")
+          Write-Host $t
+          if ($t -notmatch '^INSTALLED - NO AI APP WAS SET UP\r?\n') { throw 'the signed self-test setup did not install, or did not say that no AI app was set up' }
+          'in the program folder:'
+          Get-ChildItem $userDir | ForEach-Object { "  $($_.Name)   $($_.Length) bytes" }
+          # a signed setup keeps the uninstaller's messages in a file of their own; screen 5 lists exactly these
+          if (((Get-ChildItem $userDir).Name | Sort-Object) -join ',' -ne 'unins000.dat,unins000.exe,unins000.msg,winperf-mcp.exe') { throw 'the program folder does not hold exactly the four files the list of changes names' }
+          installer\ci\check-signed.ps1 "$userDir\unins000.exe" -Thumbprint $thumb
+          if ($LASTEXITCODE -ne 0) { throw 'the installed uninstaller is not signed' }
+          installer\ci\check-signed.ps1 "$userDir\winperf-mcp.exe" -Thumbprint $thumb
+          if ($LASTEXITCODE -ne 0) { throw 'the installed program is not the signed one' }
+          $p = Start-Process -FilePath "$userDir\unins000.exe" -ArgumentList ($common + "/RESULT=$work\uninstall.txt", "/LOG=$work\uninstall.log") -Wait -PassThru
+          "uninstaller: exit code $($p.ExitCode)"
+          $t = [System.IO.File]::ReadAllText("$work\uninstall.txt")
+          Write-Host $t
+          if ($t -notmatch '^REMOVED\r?\n' -or (Test-Path $userDir)) { throw 'the signed uninstaller did not remove everything' }
+
+          # the throwaway certificate goes, and nothing made with it is kept
+          Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher, Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $thumb } | Remove-Item
+          Remove-Item installer\out\selftest -Recurse -Force
+          $global:LASTEXITCODE = 0
+          "Signing self-test (throwaway certificate; nothing real signed, nothing kept): the program, the setup and the installed uninstaller were signed and checked; a commit off main was refused." >> $env:GITHUB_STEP_SUMMARY
+
+      # The skill's zip a release carries is this one: packed and checked above, by a job with
+      # no permission to write to the repository. The release job attaches it only if its
+      # SHA-256 is the one this job gave.
+      - name: Keep the skill's zip with this run (14 days)
+        if: steps.scope.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-diagnostics-skill
+          path: build/skill/winperf-diagnostics-skill.zip
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Keep the installer with this run (unsigned; 14 days)
+        if: steps.scope.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-mcp-setup-unsigned
+          path: installer/out/winperf-mcp-setup-*.exe
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Say what was kept
+        if: steps.scope.outputs.build == 'true'
+        run: |
+          "The installer built from the release build is kept with this run as **winperf-mcp-setup-unsigned**, for 14 days. It is UNSIGNED: Windows will show its publisher as unknown. It is a build to look at, not a release." >> $env:GITHUB_STEP_SUMMARY
+
+  # ---- Signing (DESIGN D25; docs/DISTRIBUTION_NOTES.md, section D; docs/BUILDING.md) ---------
+  # Only for a tag, and only after every other job is green. This is the one job that may ask
+  # GitHub for a sign-in token (id-token), and the one place a signature is made.
+  #
+  #  - No password or key exists. Since 0.14.0 this job runs in the GitHub environment
+  #    "signing": it starts only after the owner approves that run, and only for a v* tag.
+  #    GitHub's token for a job in an environment names the environment and no longer the
+  #    tag, so Azure trusts that environment of this repository, by a "federated credential"
+  #    the owner creates before a signing and deletes after it (DESIGN D25 says what that
+  #    gives up and what replaces it). Until 0.13.0 the credential named one exact tag.
+  #  - Before any sign-in: the tagged commit must be on main, and the program must be the very
+  #    file the other jobs built and tested in this run (same fingerprint).
+  #  - The compiler signs Setup, the uninstaller and Setup's temporary copies itself; signing
+  #    the finished file afterwards would leave those unsigned (Inno Setup's help, "SignTool").
+  #  - Signing contacts Microsoft (sign-in, the signing service, the timestamp server) and NuGet
+  #    (the library). That is this job only. The installer and the program a person runs contact
+  #    nothing, which the `installer` job's audit proves on the unsigned build of the same code.
+  #  - A certificate's subject is never printed: the checks say "publisher: as expected".
+  #  - If any check after signing fails, the job stops before the step that keeps the files.
+  # Every action here is pinned by commit, not by a version tag.
+  release_signed:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, service, installer, installer_release]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    environment: signing
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      # the fingerprint of the signed setup, as this job checked it; the release job compares
+      # its own copy with it before it creates anything
+      setup_sha256: ${{ steps.signedsetup.outputs.sha256 }}
+    env:
+      INNO_VERSION: '6.7.4'
+      INNO_URL: 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+      INNO_SHA256: 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+      INNO_PUBLISHER: 'Pyrsys B.V.'
+      DLIB_VERSION: '1.0.128'
+      DLIB_URL: 'https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/1.0.128/microsoft.artifactsigning.client.1.0.128.nupkg'
+      DLIB_SHA256: '74bd7d27e6ce1051409c38d9b46bc8df0400ecd643d51ffbf2ac00869061e40b'
+      DLIB_PUBLISHER: 'Microsoft Corporation'
+      CERTIFICATE_PROFILE: 'winperf-mcp-public'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: The tagged commit is on main (before any sign-in)
+        run: |
+          installer\ci\tag-on-main.ps1 $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'this tag is not on main: nothing is signed' }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winperf-mcp-release
+          path: build/release
+
+      - name: The program is the file this run built and tested (same fingerprint)
+        env:
+          TESTED_SHA256: ${{ needs.installer_release.outputs.exe_sha256 }}
+        run: |
+          $h = (Get-FileHash build\release\winperf-mcp.exe -Algorithm SHA256).Hash.ToLower()
+          "winperf-mcp.exe to be signed: SHA-256 $h"
+          "the one this run's installer job packed and tested: $env:TESTED_SHA256"
+          if ($env:TESTED_SHA256 -notmatch '^[0-9a-f]{64}$' -or $h -ne $env:TESTED_SHA256) { throw 'the program is not the file this run built and tested' }
+          "UNSIGNED_SHA256=$h" >> $env:GITHUB_ENV
+
+      # Shapes only, never a value: a wrong secret is corrected in GitHub's settings and this
+      # run is run again (the tag, and so Azure's trust, is the same).
+      # Five, since Phase 14: AZURE_SUBSCRIPTION_ID was checked here and used nowhere (the
+      # sign-in is made with --allow-no-subscriptions), so it is no longer asked for.
+      - name: The five secrets are there and shaped as expected (no value is printed)
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT_NAME: ${{ secrets.SIGNING_ACCOUNT_NAME }}
+          SIGNING_PUBLISHER: ${{ secrets.SIGNING_PUBLISHER }}
+        run: |
+          $guid = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+          $rules = [ordered]@{
+            AZURE_CLIENT_ID       = { param($v) $v -match $guid }
+            AZURE_TENANT_ID       = { param($v) $v -match $guid }
+            SIGNING_ENDPOINT      = { param($v) $v -match '^https://[a-z0-9.-]+/?$' }
+            SIGNING_ACCOUNT_NAME  = { param($v) $v -match '^[A-Za-z0-9-]{3,24}$' }
+            SIGNING_PUBLISHER     = { param($v) $v.Length -ge 2 -and $v -notmatch '=|,' }
+          }
+          $bad = 0
+          foreach ($name in $rules.Keys) {
+            $v = [Environment]::GetEnvironmentVariable($name)
+            $state = if (-not $v) { 'MISSING' } elseif ($v -ne $v.Trim()) { 'has a space or line break at an end' } elseif (-not (& $rules[$name] $v)) { 'not shaped as expected' } else { 'ok' }
+            "{0,-22} {1}" -f $name, $state
+            if ($state -ne 'ok') { $bad++ }
+          }
+          if ($env:DLIB_SHA256 -notmatch '^[0-9a-f]{64}$') { 'DLIB_SHA256 (in the workflow)  not pinned'; $bad++ }
+          if ($env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_ID -eq $env:AZURE_TENANT_ID) { 'AZURE_CLIENT_ID and AZURE_TENANT_ID hold the same value'; $bad++ }
+          if ($bad -gt 0) { throw "$bad value(s) to correct in the secrets of the environment 'signing' (the repository's Settings, Environments, signing). A failed run is not run again: its log is read first" }
+          if (-not ((dotnet --list-runtimes) -match '^Microsoft\.NETCore\.App 8\.')) { throw 'this runner has no .NET 8 runtime, which the signing library needs' }
+          $global:LASTEXITCODE = 0
+
+      - name: Get the pinned Inno Setup, prove it is genuine, install it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer\ci\get-inno.ps1 -Install
+
+      - name: Get Microsoft's signing library, pinned, and prove it genuine
+        run: installer\ci\get-dlib.ps1
+
+      # GitHub states which repository and tag this run is for; Azure exchanges that for a
+      # short sign-in if, and only if, a federated credential names exactly that. The Azure CLI
+      # on the runner does the exchange, so no third-party action is involved.
+      - name: Sign in to Azure as this tag's run (no password, no key)
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          $r = Invoke-RestMethod -Headers @{ Authorization = "bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" } -Uri "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=api://AzureADTokenExchange"
+          $token = $r.value
+          if (-not $token) { throw 'GitHub gave no token: is id-token: write set on this job?' }
+          "::add-mask::$token"
+          # what GitHub says this run is, with the numbers left out: Azure's credential must say the same
+          $part = $token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+          $part += '=' * ((4 - $part.Length % 4) % 4)
+          $sub = ([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part)) | ConvertFrom-Json).sub
+          "the subject GitHub presents (numbers shown as #): $([regex]::Replace($sub, '@\d+', '@#'))"
+          az login --service-principal --username $env:AZURE_CLIENT_ID --tenant $env:AZURE_TENANT_ID --federated-token $token --allow-no-subscriptions --output none
+          if ($LASTEXITCODE -ne 0) { throw 'Azure refused the sign-in. If its message says no matching federated identity record was found, the credential in Azure does not name this repository and this tag exactly.' }
+          'signed in'
+
+      - name: Sign winperf-mcp.exe; check it; it is still the same program
+        env:
+          SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT_NAME: ${{ secrets.SIGNING_ACCOUNT_NAME }}
+          SIGNING_PUBLISHER: ${{ secrets.SIGNING_PUBLISHER }}
+        run: |
+          # the three names the library needs; only the Azure CLI's sign-in is tried
+          $metadata = Join-Path $env:RUNNER_TEMP 'signing-metadata.json'
+          [ordered]@{
+            Endpoint               = $env:SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:SIGNING_ACCOUNT_NAME
+            CertificateProfileName = $env:CERTIFICATE_PROFILE
+            CorrelationId          = "$env:GITHUB_REF_NAME-$env:GITHUB_RUN_ID"
+            ExcludeCredentials     = @('EnvironmentCredential', 'ManagedIdentityCredential', 'WorkloadIdentityCredential', 'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential', 'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential')
+          } | ConvertTo-Json | Set-Content -Path $metadata -Encoding ascii
+          "WP_SIGN_MODE=azure" >> $env:GITHUB_ENV
+          "WP_SIGN_METADATA=$metadata" >> $env:GITHUB_ENV
+          $env:WP_SIGN_MODE = 'azure'
+          $env:WP_SIGN_METADATA = $metadata
+          $env:WP_SIGN_PUBLISHER = $env:SIGNING_PUBLISHER
+
+          $signed = Join-Path $env:RUNNER_TEMP 'signed'
+          New-Item -ItemType Directory $signed | Out-Null
+          $exe = Join-Path $signed 'winperf-mcp.exe'
+          Copy-Item build\release\winperf-mcp.exe $exe
+          $before = (& build\release\winperf-mcp.exe --version | Out-String).Trim()
+          installer\ci\sign.ps1 $exe
+          if ($LASTEXITCODE -ne 0) { throw 'signing winperf-mcp.exe failed' }
+          installer\ci\check-signed.ps1 $exe -Publisher $env:SIGNING_PUBLISHER -RequireTimestamp
+          if ($LASTEXITCODE -ne 0) { throw 'the signed program did not pass the check' }
+          $after = (& $exe --version | Out-String).Trim()
+          "before signing: $before    after: $after"
+          if ($before -ne $after -or -not $after) { throw 'the signed program does not answer as the unsigned one did' }
+          "SIGNED_EXE=$exe" >> $env:GITHUB_ENV
+
+      - name: Build the installer; the compiler signs Setup and the uninstaller; check them
+        id: signedsetup
+        env:
+          SIGNING_PUBLISHER: ${{ secrets.SIGNING_PUBLISHER }}
+        run: |
+          $env:WP_SIGN_PUBLISHER = $env:SIGNING_PUBLISHER
+          powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Sign -ExePath $env:SIGNED_EXE
+          if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 -Sign exited with $LASTEXITCODE" }
+          $setup = @(Get-ChildItem installer\out\winperf-mcp-setup-*.exe | Where-Object { $_.Name -notmatch '-test\.exe$' })
+          if ($setup.Count -ne 1) { throw 'the installer was not built' }
+          installer\ci\check-signed.ps1 $setup[0].FullName -Publisher $env:SIGNING_PUBLISHER -RequireTimestamp
+          if ($LASTEXITCODE -ne 0) { throw 'the signed setup did not pass the check' }
+          $v = $setup[0].VersionInfo
+          $v | Format-List FileDescription, ProductName, ProductVersion, FileVersion, LegalCopyright, Comments
+          if ($v.LegalCopyright.Trim() -ne 'RacerX64' -or $v.Comments -notmatch 'Inno Setup') { throw "the setup's file properties changed" }
+          # The runner is always elevated and a real setup refuses there, so the uninstaller
+          # cannot be installed and looked at here. That the compiler signs it is proven on every
+          # run by installer_release's self-test; the laptop checks the real one.
+          $p = Start-Process -FilePath $setup[0].FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend' -Wait -PassThru
+          "the signed setup, elevated and told to go on: exit code $($p.ExitCode)"
+          if ($p.ExitCode -eq 0 -or (Test-Path "$env:LOCALAPPDATA\Programs\winperf-mcp")) { throw 'a signed setup went on with administrator rights' }
+          # the program packed inside is the signed one: nothing here rebuilt or replaced it
+          "signed winperf-mcp.exe: SHA-256 $((Get-FileHash $env:SIGNED_EXE -Algorithm SHA256).Hash.ToLower())"
+          "signed setup:           SHA-256 $((Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower())   $($setup[0].Length) bytes"
+          "sha256=$((Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
+          Copy-Item $setup[0].FullName (Split-Path $env:SIGNED_EXE)
+          $global:LASTEXITCODE = 0
+
+      - name: Sign out of Azure
+        if: always()
+        run: |
+          az logout 2>$null
+          az account clear 2>$null
+          $global:LASTEXITCODE = 0
+
+      # Reached only when every check above passed.
+      - name: Keep the signed files with this run (14 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-mcp-signed-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/signed/winperf-mcp.exe
+            ${{ runner.temp }}/signed/winperf-mcp-setup-*.exe
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Say what was kept, and what to do next
+        run: |
+          "Signed for the tag **$env:GITHUB_REF_NAME**: winperf-mcp.exe and the setup (which carries the signed uninstaller) are kept with this run as **winperf-mcp-signed-$env:GITHUB_REF_NAME**, for 14 days. Every check passed: valid signature, publisher as expected, RSA key, timestamp present, the program answers as before, the setup refuses when elevated. Not checked here: that Smart App Control and SmartScreen accept them; that is tested on a PC. **Now delete this tag's federated credential in Azure**, so that the tag can never sign again." >> $env:GITHUB_STEP_SUMMARY
+
+  # ---- The draft of a release (Phase 14, item 2; build\p14-batch5.md) -----------------------
+  # Only for a tag, after the signing job. The only job that may write to the repository
+  # (contents: write), and it writes one thing: a draft release with three files. It cannot
+  # ask for a sign-in token, holds no secret, and runs nothing from the tree but one script
+  # that reads files, compares, and calls gh.
+  #
+  #  - The files are the ones other jobs made and checked, and that is proven here, not
+  #    assumed: the signed setup's SHA-256 must be the one the signing job gave, the skill's
+  #    zip's the one installer_release gave. A mismatch stops the job before anything exists.
+  #  - Nothing from outside the repository reaches a command as text: the tag's name and the
+  #    repository's name are handed over as environment variables and matched against fixed
+  #    shapes by the script. No title, branch name or body of a pull request is read.
+  #  - It never publishes. The owner publishes the draft by hand, after the gate.
+  #  - It has never run: this repository pushes no tag. The first run is the first tag in the
+  #    public repository (docs/BUILDING.md lists what stays unproven until then).
+  release_draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [installer_release, release_signed]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: The tagged commit is on main (before anything is created)
+        run: |
+          installer\ci\tag-on-main.ps1 $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'this tag is not on main: no release is drafted' }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winperf-mcp-signed-${{ github.ref_name }}
+          path: release/signed
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winperf-diagnostics-skill
+          path: release/skill
+
+      - name: Draft the release (the owner publishes it by hand)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SETUP_SHA256: ${{ needs.release_signed.outputs.setup_sha256 }}
+          SKILL_SHA256: ${{ needs.installer_release.outputs.skill_sha256 }}
+        run: |
+          $setup = @(Get-ChildItem release\signed\winperf-mcp-setup-*.exe)
+          if ($setup.Count -ne 1) { throw "expected one signed setup, found $($setup.Count)" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $env:GITHUB_REF_NAME -Repo $env:GITHUB_REPOSITORY -Setup $setup[0].FullName -SetupSha256 $env:SETUP_SHA256 -SkillZip release\skill\winperf-diagnostics-skill.zip -SkillSha256 $env:SKILL_SHA256 -Exe release\signed\winperf-mcp.exe -OutDir (Join-Path $env:RUNNER_TEMP 'draft')
+          if ($LASTEXITCODE -ne 0) { throw "draft-release.ps1 exited with ${LASTEXITCODE}: no draft, or a draft that is not as expected" }
+          "A draft release for **$env:GITHUB_REF_NAME** holds the signed setup, the skill's zip and SHA256SUMS.txt, each checked against the job that made it. It is a draft: the owner publishes it by hand after the gate." >> $env:GITHUB_STEP_SUMMARY

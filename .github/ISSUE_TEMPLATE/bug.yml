@@ -1,0 +1,84 @@
+name: Something is wrong
+description: The installer, the program or an answer did not do what the pages say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Before you send this, take out anything you do not want public: from your question, from the answer you paste, and from the diagnostics file.
+
+        The diagnostics file is made to be attached. It already leaves out your account's name, your PC's name, folders, network addresses and anything a caller supplied. Read it anyway: it is your PC.
+
+        A security problem is not reported here. See SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: winperf-mcp version
+      description: The installer's first screen shows it. The diagnostics file has it too.
+      placeholder: "0.14.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Which install
+      options:
+        - For my AI assistant only
+        - With the background service
+        - I am not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: AI app
+      options:
+        - Claude desktop
+        - Antigravity
+        - Another (say which below)
+        - None yet (the problem is in installing or removing)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press the Windows key, type winver, press Enter. The version and build are in the second line.
+      placeholder: "Windows 11, version 25H2"
+    validations:
+      required: true
+  - type: textarea
+    id: asked
+    attributes:
+      label: What you did or asked
+      description: Your question to the assistant in your own words, or the step of the guide you were at.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What came back, or what happened
+      description: The assistant's answer, the installer's result (use its Copy this text button, which leaves your names out), or the message you saw, word for word.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: The diagnostics file
+      description: |
+        Make it with the command on the installer's last screen: winperf-mcp.exe --diagnostics and a new file's name. Read it, then drag the file into this box. If the program could not be installed at all, write that here.
+    validations:
+      required: true
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send
+      options:
+        - label: I have read what I wrote and the file I attached, and taken out anything I do not want public.
+          required: true

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "winperf": {
+      "command": "install/winperf-mcp.exe",
+      "args": ["--stdio", "--log-level", "debug", "--log-file", "install/winperf-mcp.log"]
+    }
+  }
+}

@@ -1,0 +1,1077 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "disk_net_activity"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "disks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The disk number and its drive letters, as Windows names it (\"1 C:\"); a disk without lettered volumes is just its number."
+              },
+              "latency_ms": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average time per transfer over the window, in milliseconds."
+              },
+              "read_latency_ms": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average time per read, in milliseconds."
+              },
+              "write_latency_ms": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average time per write, in milliseconds."
+              },
+              "queue": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average number of requests queued or in service."
+              },
+              "transfers_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Reads and writes per second."
+              },
+              "read_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bytes read per second."
+              },
+              "write_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bytes written per second."
+              },
+              "busy_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "100 minus % Idle Time, 0-100."
+              }
+            },
+            "required": [
+              "name",
+              "latency_ms",
+              "read_latency_ms",
+              "write_latency_ms",
+              "queue",
+              "transfers_per_s",
+              "read_bytes_per_s",
+              "write_bytes_per_s",
+              "busy_pct"
+            ]
+          }
+        },
+        "disk_total": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "read_bytes_per_s": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "write_bytes_per_s": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "transfers_per_s": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "read_bytes_per_s",
+                "write_bytes_per_s",
+                "transfers_per_s"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sums over all disks (rates only: Windows averages the percentages in _Total). null when the counters are unavailable."
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "read_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Read bytes per second: file, network and device I/O together."
+              },
+              "write_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Write bytes per second: file, network and device I/O together."
+              },
+              "endpoint_count": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "TCP and UDP endpoints the process owns; null when include_endpoints is false."
+              }
+            },
+            "required": [
+              "pid",
+              "name",
+              "read_bytes_per_s",
+              "write_bytes_per_s",
+              "endpoint_count"
+            ]
+          }
+        },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The interface name shown in Windows settings."
+              },
+              "description": {
+                "type": "string",
+                "description": "The adapter (driver) name."
+              },
+              "medium": {
+                "enum": [
+                  "wired",
+                  "wireless",
+                  "other"
+                ],
+                "description": "wired: Ethernet; wireless: Wi-Fi; other: any other physical medium."
+              },
+              "connected": {
+                "type": "boolean",
+                "description": "The interface is up (IfOperStatusUp)."
+              },
+              "link_rx_bits_per_s": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Receive link speed in bits per second; null when the interface is not connected (Windows keeps the last speed after a link drops)."
+              },
+              "link_tx_bits_per_s": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Send link speed in bits per second; null when the interface is not connected. Wi-Fi's two speeds often differ."
+              },
+              "rx_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bytes received per second."
+              },
+              "tx_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Bytes sent per second."
+              },
+              "utilization_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The larger of receive rate over receive link speed and send rate over send link speed, in percent; null when the interface is not connected or a speed is unknown."
+              },
+              "wifi": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "description": "connected, disconnected, radio_off (a radio switch is off), associating, authenticating, discovering, disconnecting, ad_hoc_network_formed, not_ready or unknown. Not connected is a normal state: the values below are then null, with no degraded[] entry."
+                      },
+                      "software_radio": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The software radio switch: on, off or unknown; null when Windows did not answer (then a degraded[] entry)."
+                      },
+                      "hardware_radio": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The hardware radio switch: on, off or unknown; null when Windows did not answer (then a degraded[] entry)."
+                      },
+                      "signal_quality_pct": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Link quality 0-100, as Windows' Signal figure."
+                      },
+                      "rssi_dbm": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Received signal strength in dBm."
+                      },
+                      "standard": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "802.11a, b, g, n, ac, ax or be; null when the radio type is not recognised."
+                      },
+                      "band": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "2.4 GHz, 5 GHz or 6 GHz."
+                      },
+                      "channel": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "frequency_mhz": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Channel centre frequency in MHz."
+                      },
+                      "channel_width_mhz": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Channel width in MHz; null when the driver does not give it."
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "software_radio",
+                      "hardware_radio",
+                      "signal_quality_pct",
+                      "rssi_dbm",
+                      "standard",
+                      "band",
+                      "channel",
+                      "frequency_mhz",
+                      "channel_width_mhz"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wi-Fi details of a wireless interface; null otherwise, or when they could not be read (then a degraded[] entry, field interfaces.wifi). The network name and the access point address are never read."
+              },
+              "default_route": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ipv4": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "preferred": {
+                                "type": "boolean",
+                                "description": "True for the one interface Windows uses for new connections to the internet in this family: the lowest metric, or, when routes tie, the interface Windows itself picks (its rule for a tie is not documented for this Windows version, and the pick can change when a link reconnects). False on every tied route when Windows' pick could not be read (then a degraded[] entry)."
+                              },
+                              "tied": {
+                                "type": "boolean",
+                                "description": "True when this route shares the family's lowest metric with another: the metric did not decide, Windows' own pick did."
+                              },
+                              "metric": {
+                                "type": "integer",
+                                "description": "The metric Windows ranks default routes by: the route's metric plus the interface's (Get-NetRoute's RouteMetric + InterfaceMetric). Automatic interface metrics follow the link speed, so a slow link can tie with or lose to a faster one. Automatic metrics follow each link's speed, and Wi-Fi's speed changes from moment to moment, so which link is preferred can change between calls: say it is true at the time of the reading."
+                              }
+                            },
+                            "required": [
+                              "preferred",
+                              "tied",
+                              "metric"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "null when the interface has no default route in this family."
+                      },
+                      "ipv6": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "preferred": {
+                                "type": "boolean",
+                                "description": "True for the one interface Windows uses for new connections to the internet in this family: the lowest metric, or, when routes tie, the interface Windows itself picks (its rule for a tie is not documented for this Windows version, and the pick can change when a link reconnects). False on every tied route when Windows' pick could not be read (then a degraded[] entry)."
+                              },
+                              "tied": {
+                                "type": "boolean",
+                                "description": "True when this route shares the family's lowest metric with another: the metric did not decide, Windows' own pick did."
+                              },
+                              "metric": {
+                                "type": "integer",
+                                "description": "The metric Windows ranks default routes by: the route's metric plus the interface's (Get-NetRoute's RouteMetric + InterfaceMetric). Automatic interface metrics follow the link speed, so a slow link can tie with or lose to a faster one. Automatic metrics follow each link's speed, and Wi-Fi's speed changes from moment to moment, so which link is preferred can change between calls: say it is true at the time of the reading."
+                              }
+                            },
+                            "required": [
+                              "preferred",
+                              "tied",
+                              "metric"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "null when the interface has no default route in this family."
+                      }
+                    },
+                    "required": [
+                      "ipv4",
+                      "ipv6"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "This interface's default routes, IPv4 and IPv6 apart; null when it has none (or the routing table could not be read: then a degraded[] entry). No gateway address is ever given. Connections already open keep their route, and traffic to the local network can use either link."
+              },
+              "speed_duplex": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "setting": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The driver's Speed & Duplex setting: auto (auto-negotiation), forced (a fixed speed: the link cannot be faster than setting_mbps), or unrecognised (a value outside Microsoft's published table); null when no value is set."
+                      },
+                      "setting_mbps": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The forced speed in Mbit/s; null unless setting is forced."
+                      },
+                      "setting_duplex": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "half or full for a forced setting from Microsoft's table; null otherwise."
+                      },
+                      "max_offered_mbps": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The fastest speed the installed driver offers to configure, in Mbit/s: what the driver claims, not a promise; another driver can offer a different list. null when nothing it offers is in Microsoft's table."
+                      },
+                      "offered_unrecognised": {
+                        "type": "integer",
+                        "description": "Values in the driver's list that are not in Microsoft's table: counted, never guessed."
+                      }
+                    },
+                    "required": [
+                      "setting",
+                      "setting_mbps",
+                      "setting_duplex",
+                      "max_offered_mbps",
+                      "offered_unrecognised"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wired (Ethernet) rows only, from the driver's registry settings (the standardized *SpeedDuplex keyword); null on other rows, when the driver has no such setting, or when it could not be read (then a degraded[] entry). A setting other than auto limits the link to that speed. With auto, a link below max_offered_mbps points to the cable, the port, or the device at the other end."
+              },
+              "driver": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The driver package's provider, as its INF names it (self-reported, like a file version); null when absent."
+                      },
+                      "version": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The driver's version as the INF gives it; null when absent."
+                      },
+                      "version_parts": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 65535
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "version as four numbers [w, x, y, z]; compare part by part as numbers. null when version is not four numbers 0-65535."
+                      },
+                      "date": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The driver's date from its INF (YYYY-MM-DD). Drivers built into Windows carry 2006-06-21 whatever their version: a convention, not their age."
+                      },
+                      "installed_utc": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "When this driver was last installed or updated on this PC (Windows Update included). Unchanged means the driver did not change since then."
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "version",
+                      "version_parts",
+                      "date",
+                      "installed_utc"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The driver installed for the adapter, from its device properties (no device opened). null with no degraded[] entry when the interface has no device; null with an entry for interfaces.driver when Windows refused the read."
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "medium",
+              "connected",
+              "link_rx_bits_per_s",
+              "link_tx_bits_per_s",
+              "rx_bytes_per_s",
+              "tx_bytes_per_s",
+              "utilization_pct",
+              "wifi",
+              "default_route",
+              "speed_duplex",
+              "driver"
+            ]
+          },
+          "description": "Physical interfaces only."
+        },
+        "other_interface_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Interfaces left out: virtual adapters, tunnels, loopback and the extra rows filter drivers add to a physical adapter."
+        },
+        "endpoint_totals": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "tcp": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "udp": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "listening": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "established": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "time_wait": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unowned": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Endpoints no process owns (Windows lists them under pid 0): closed TCP connections waiting out TIME_WAIT."
+                },
+                "processes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Processes that own at least one endpoint."
+                },
+                "connected_by_remote_scope": {
+                  "type": "object",
+                  "properties": {
+                    "loopback": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "private": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "link_local": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "multicast": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "public": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "loopback",
+                    "private",
+                    "link_local",
+                    "multicast",
+                    "public"
+                  ],
+                  "description": "TCP endpoints that are neither listening nor in TIME_WAIT, by the scope of the remote address."
+                }
+              },
+              "required": [
+                "tcp",
+                "udp",
+                "listening",
+                "established",
+                "time_wait",
+                "unowned",
+                "processes",
+                "connected_by_remote_scope"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null when include_endpoints is false or the tables are unavailable."
+        },
+        "endpoints_by_process": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tcp": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "udp": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "listening": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "established": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "remote_public": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Connected TCP endpoints whose remote address is on the internet."
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "tcp",
+                  "udp",
+                  "listening",
+                  "established",
+                  "remote_public"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The top_n processes by endpoint count."
+        },
+        "endpoints": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null when the process exited after the window."
+                  },
+                  "proto": {
+                    "const": "tcp"
+                  },
+                  "state": {
+                    "enum": [
+                      "CLOSED",
+                      "SYN_SENT",
+                      "SYN_RCVD",
+                      "ESTABLISHED",
+                      "FIN_WAIT1",
+                      "FIN_WAIT2",
+                      "CLOSE_WAIT",
+                      "CLOSING",
+                      "LAST_ACK",
+                      "DELETE_TCB",
+                      "UNKNOWN"
+                    ],
+                    "description": "The TCP state. Half-open and closing connections are separate rows from established ones."
+                  },
+                  "remote_scope": {
+                    "enum": [
+                      "unspecified",
+                      "private",
+                      "link_local",
+                      "multicast",
+                      "public"
+                    ],
+                    "description": "private = the local network (RFC 1918, carrier NAT, IPv6 ULA); public = the internet."
+                  },
+                  "port_role": {
+                    "enum": [
+                      "remote",
+                      "local"
+                    ],
+                    "description": "remote: port is the service this process connects to (outbound). local: port is one this process listens on, and the peer connected in (inbound)."
+                  },
+                  "port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Connections in this row. Always 1 with include_addresses."
+                  },
+                  "local": {
+                    "type": "string",
+                    "description": "Only with include_addresses: \"a.b.c.d:port\" or \"[ipv6]:port\"."
+                  },
+                  "remote": {
+                    "type": "string",
+                    "description": "Only with include_addresses. Never resolved to a host name."
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "proto",
+                  "state",
+                  "remote_scope",
+                  "port_role",
+                  "port",
+                  "count"
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Connected TCP endpoints (not listening, not TIME_WAIT) to other machines; loopback left out. By default merged: one row per pid, state, port role and port, and remote scope, with a count. With include_addresses: one row per connection. Largest count first, at most 50 rows; more sets truncated."
+        },
+        "endpoint_list_connections": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Connections the endpoints list covers, before merging and the 50-row cap. null when include_endpoints is false or the tables are unavailable."
+        },
+        "default_route_elsewhere": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ipv4": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The alias (as in Windows settings) of an interface not listed in interfaces, such as a VPN or a virtual switch, that holds a preferred IPv4 default route; null when none does."
+                },
+                "ipv6": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The same for IPv6."
+                }
+              },
+              "required": [
+                "ipv4",
+                "ipv6"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When new internet connections leave through an interface that is not one of the physical interfaces listed; null when the routing table could not be read. Interface names are text from other software."
+        }
+      },
+      "required": [
+        "disks",
+        "disk_total",
+        "processes",
+        "interfaces",
+        "other_interface_count",
+        "endpoint_totals",
+        "endpoints_by_process",
+        "endpoints",
+        "endpoint_list_connections",
+        "default_route_elsewhere"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

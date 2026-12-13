@@ -1,0 +1,852 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "system_snapshot"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "object",
+          "properties": {
+            "logical_cores": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "physical_cores": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "uptime_s": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Since the last full start (GetTickCount64): a Restart, or a shutdown with Fast Startup off. Counts time asleep and time off with Fast Startup."
+            },
+            "running_s": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Time actually running since the last full start (QueryUnbiasedInterruptTime): not asleep, hibernated or off with Fast Startup."
+            },
+            "power_plan": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "last_power_on": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "utc": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "kind": {
+                      "enum": [
+                        "full_start",
+                        "fast_startup",
+                        "hibernate_resume",
+                        "sleep_resume",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "utc",
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest power-on, from the System log: a full start, or a wake (fast_startup, hibernate_resume, sleep_resume); unknown when the events match no documented pattern; null with a degraded[] entry when the log cannot say."
+            },
+            "last_start_from_off": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "utc": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "kind": {
+                      "enum": [
+                        "full_start",
+                        "fast_startup",
+                        "hibernate_resume",
+                        "sleep_resume",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "utc",
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The newest full start or Fast Startup power-on (or unknown one): how the PC last came on from off. Null with a degraded[] entry when the log cannot say."
+            }
+          },
+          "required": [
+            "logical_cores",
+            "physical_cores",
+            "uptime_s",
+            "running_s",
+            "power_plan",
+            "last_power_on",
+            "last_start_from_off"
+          ]
+        },
+        "cpu": {
+          "type": "object",
+          "properties": {
+            "total_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_core_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_core_group": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Processor group of the busiest logical processor."
+            },
+            "max_core_number": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number of the busiest logical processor within its group."
+            },
+            "dpc_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "interrupt_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "perf_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Processor performance against nominal frequency: 100 = the processor's nominal (base) frequency; above 100 = turbo boost; well below 100 while the CPU is busy suggests thermal or power throttling."
+            },
+            "ctx_switches_per_s": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "total_pct",
+            "max_core_pct",
+            "max_core_group",
+            "max_core_number",
+            "dpc_pct",
+            "interrupt_pct",
+            "perf_pct",
+            "ctx_switches_per_s"
+          ]
+        },
+        "memory": {
+          "type": "object",
+          "properties": {
+            "total_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "commit_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Memory promised to programs, backed by RAM plus the page file. Above total_bytes is normal and is not paging; near commit_limit_bytes, allocations start to fail."
+            },
+            "commit_limit_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "standby_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "load_pct": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hard_faults_per_s": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Disk read operations per second that resolved hard page faults (Memory\\Page Reads/sec). Includes ordinary file reads through the file cache, so it is high whenever a program reads files (compare top.io). It means paging only with low available_bytes and no file reading to explain it. Commit above RAM is not paging."
+            },
+            "pages_input_per_s": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pages read per second for those faults; times 4096 is the bytes per second read that way."
+            }
+          },
+          "required": [
+            "total_bytes",
+            "available_bytes",
+            "commit_bytes",
+            "commit_limit_bytes",
+            "standby_bytes",
+            "load_pct",
+            "hard_faults_per_s",
+            "pages_input_per_s"
+          ]
+        },
+        "volumes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "file_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "total_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "free_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "free_pct": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "root",
+              "label",
+              "file_system",
+              "total_bytes",
+              "free_bytes",
+              "free_pct"
+            ]
+          }
+        },
+        "process_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "top": {
+          "type": "object",
+          "properties": {
+            "cpu": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "cpu_pct_total": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "cpu_pct_total"
+                ]
+              },
+              "maxItems": 3
+            },
+            "core_peg": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "hottest_thread_pct": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "hottest_thread_pct"
+                ]
+              },
+              "maxItems": 3
+            },
+            "memory": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "private_ws_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "private_ws_bytes"
+                ]
+              },
+              "maxItems": 3
+            },
+            "io": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "io_bytes_per_s": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "io_bytes_per_s"
+                ]
+              },
+              "maxItems": 3
+            },
+            "gpu": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "gpu_pct": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "pid",
+                  "name",
+                  "gpu_pct"
+                ]
+              },
+              "description": "Busiest GPU engine per process, as top_processes' gpu_pct."
+            }
+          },
+          "required": [
+            "cpu",
+            "core_peg",
+            "memory",
+            "io",
+            "gpu"
+          ]
+        },
+        "disks": {
+          "type": "array",
+          "description": "Each physical disk over the window (_Total left out). Empty, with a degraded[] entry, when the disk counters are unavailable. disk_net_activity has the full breakdown.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Disk number and drive letters, e.g. \"1 C:\"."
+              },
+              "latency_ms": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average time per transfer, ms."
+              },
+              "busy_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "100 minus % Idle Time, 0-100."
+              },
+              "read_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "write_bytes_per_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "queue": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Average requests queued or in service."
+              }
+            },
+            "required": [
+              "name",
+              "latency_ms",
+              "busy_pct",
+              "read_bytes_per_s",
+              "write_bytes_per_s",
+              "queue"
+            ]
+          }
+        },
+        "net": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "rx_bytes_per_s": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Received, summed over physical interfaces."
+                },
+                "tx_bytes_per_s": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Sent, summed over physical interfaces."
+                },
+                "busiest_interface": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "rx_bytes_per_s": {
+                          "type": "number"
+                        },
+                        "tx_bytes_per_s": {
+                          "type": "number"
+                        },
+                        "utilization_pct": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The larger of receive rate over receive link speed and send rate over send link speed, in percent; null when the interface is not connected or a speed is unknown."
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "rx_bytes_per_s",
+                        "tx_bytes_per_s",
+                        "utilization_pct"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "rx_bytes_per_s",
+                "tx_bytes_per_s",
+                "busiest_interface"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Network traffic over the window. null when the interface list is unavailable."
+        },
+        "gpu": {
+          "type": "array",
+          "description": "Each hardware GPU adapter. Empty, with a degraded[] entry, when the GPU counters are unavailable. gpu_activity has engines and processes.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "busiest_engine_pct": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The busiest engine over the window: Task Manager's GPU %."
+              },
+              "dedicated_used_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dedicated_total_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "vendor": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "temp_c": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fan_pct": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "power_w": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "clock_core_mhz": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "clock_mem_mhz": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "temp_c",
+                      "fan_pct",
+                      "power_w",
+                      "clock_core_mhz",
+                      "clock_mem_mhz"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "From the vendor library (NVIDIA: NVML), as in gpu_activity; null without one."
+              }
+            },
+            "required": [
+              "name",
+              "busiest_engine_pct",
+              "dedicated_used_bytes",
+              "dedicated_total_bytes",
+              "vendor"
+            ]
+          }
+        }
+      },
+      "required": [
+        "host",
+        "cpu",
+        "memory",
+        "volumes",
+        "process_count",
+        "top",
+        "disks",
+        "net",
+        "gpu"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

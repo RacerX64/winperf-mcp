@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "A process's file name with its extension, e.g. cmd.exe or Code.exe. Exact, case-insensitive for A-Z; no wildcards or paths."
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

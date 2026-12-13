@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "filter": {
+      "enum": [
+        "auto_other",
+        "auto",
+        "running",
+        "all"
+      ],
+      "default": "auto_other",
+      "description": "auto_other: automatic, program outside the Windows folder."
+    },
+    "window_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 2,
+      "description": "Sampling window for CPU."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 40,
+      "description": "Rows in services."
+    },
+    "include_arguments": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add each service's command arguments. They can contain passwords or tokens."
+    },
+    "include_versions": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add each shown service's program version (file_version, file_version_parts, product_version, product_version_parts, product_name), for every service, Windows' own included; to look up known problems for a release. Read only from files on local fixed drives. Default false."
+    }
+  },
+  "additionalProperties": false
+}

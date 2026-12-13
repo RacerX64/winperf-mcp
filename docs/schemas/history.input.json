@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "minutes_back": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5,
+      "description": "How far back to look; the service keeps the last 60 minutes."
+    },
+    "metric": {
+      "type": "string",
+      "enum": [
+        "cpu",
+        "io",
+        "memory",
+        "processes"
+      ],
+      "default": "cpu",
+      "description": "cpu or io: the top processes per bucket; memory: available memory and commit; processes: processes that started or exited."
+    },
+    "buckets": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 10,
+      "description": "How many equal parts the period is cut into, oldest first."
+    },
+    "top_n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 3,
+      "description": "Processes per bucket for metric cpu or io."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "metric=processes only: list just the processes with this file name, e.g. spinner.exe. Exact, case-insensitive for A-Z; no wildcards or paths. A name longer than 47 bytes matches its stored, cut form. A row with name_cut true matches when its 14 characters equal the first 14 of this name: a possible match, not a certain one. The buckets still count every process."
+    },
+    "coalesce": {
+      "type": "boolean",
+      "default": true,
+      "description": "metric=processes only (ignored otherwise): list runs of repeated short-lived processes once each, in place of their individual rows. false lists every process individually; use it, usually with name, for the rows inside a run."
+    },
+    "max_rows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30,
+      "default": 10,
+      "description": "metric=processes only: the newest rows listed in events (default 10). Runs and rows together are at most 30. events_total counts them all."
+    },
+    "max_runs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 5,
+      "description": "metric=processes only: the largest runs listed (default 5). runs_total, runs_omitted and runs_omitted_processes count the rest."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,370 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 7
+    },
+    "tool": {
+      "const": "startup_items"
+    },
+    "captured_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the call started, just before any sampling window: the window runs from about this time for window_ms_actual."
+    },
+    "window_ms_actual": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elevated": {
+      "type": "boolean"
+    },
+    "via_service": {
+      "type": "boolean"
+    },
+    "cost_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "clamped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "requested": {
+            "type": "number",
+            "description": "The value as the caller sent it."
+          },
+          "used": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input",
+          "requested",
+          "used"
+        ]
+      }
+    },
+    "degraded": {
+      "type": "array",
+      "description": "One entry per reason: every field that is null or unreliable for the same reason is listed in that entry's fields.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "reason"
+        ]
+      }
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True only when the server left out something the request asked for: a server cap or a read limit (the tool's description says which). The ordinary top_n cut is not truncation; the totals in data say how many there were."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "As Task Manager shows it: the program's file name without extension."
+              },
+              "entry": {
+                "type": "string",
+                "description": "The registry value, file, task or package/task name."
+              },
+              "source": {
+                "enum": [
+                  "run_user",
+                  "runonce_user",
+                  "run_machine",
+                  "runonce_machine",
+                  "run_machine_32",
+                  "runonce_machine_32",
+                  "folder_user",
+                  "folder_common",
+                  "packaged",
+                  "task"
+                ]
+              },
+              "enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "changed_utc": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it was turned off in Task Manager."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Self-reported by the program."
+              },
+              "company": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Self-reported by the program."
+              },
+              "executable": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The program, cut at 260 characters. Null when there is none: packaged entries, tasks without a program action, or a command that names no program (then degraded[] says why)."
+              },
+              "args_chars": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "arguments": {
+                "type": "string",
+                "description": "Only with include_arguments=true."
+              },
+              "running_count": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "running_private_ws_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "how_to_change": {
+                "type": "string"
+              },
+              "task_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "at_logon": {
+                "type": "boolean"
+              },
+              "at_boot": {
+                "type": "boolean"
+              },
+              "file_version": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present only with include_versions. The FileVersion text from the program's version information, self-reported, cut at 64 characters; quote it when matching an advisory. null when not read or absent (degraded[] says why when it could not be read; no entry when the file has no version information)."
+              },
+              "file_version_parts": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present only with include_versions. [major, minor, build, revision] from the binary file version, 16 bits each: compare part by part; a build above 65535 wraps, so it can differ from the text."
+              },
+              "product_version": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present only with include_versions. The ProductVersion text, self-reported, cut at 64 characters."
+              },
+              "product_version_parts": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present only with include_versions. [major, minor, build, revision] from the binary product version, 16 bits each."
+              },
+              "product_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present only with include_versions. The ProductName text, self-reported, cut at 128 characters."
+              }
+            },
+            "required": [
+              "name",
+              "source",
+              "enabled",
+              "executable",
+              "how_to_change"
+            ]
+          }
+        },
+        "item_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "enabled_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "count_by_source": {
+          "type": "object",
+          "properties": {
+            "run_user": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runonce_user": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "run_machine": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runonce_machine": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "run_machine_32": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runonce_machine_32": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "folder_user": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "folder_common": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "packaged": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "task": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "tasks_included": {
+          "type": "boolean"
+        },
+        "entry_note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "item_count"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool",
+    "captured_at_utc",
+    "window_ms_actual",
+    "elevated",
+    "via_service",
+    "cost_ms",
+    "clamped",
+    "degraded",
+    "truncated",
+    "data"
+  ]
+}

@@ -17,6 +17,12 @@ It belongs to 9.9.9.
 
 ## v9.9.7 — 2030-12-31 (an empty one)
 
+## v9.9.4 — 2030-12-28 (one that still says what no run has shown)
+
+- A line of 9.9.4.
+
+**Not yet shown by any run** when this was written: the gate.
+
 ## v9.9.6 — 2030-12-30
 
 - The last section, with no heading after it.

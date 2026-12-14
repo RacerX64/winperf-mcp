@@ -177,7 +177,7 @@ wp_status dump_versions(dump_ctx *ctx)
         return WP_ERR_NOMEM;
     }
     {
-        yyjson_val *v = yyjson_obj_get(ctx->args, "path");
+        yyjson_val *v = dump_arg_given(ctx, "path");
         if (v != NULL && !yyjson_is_str(v)) {
             (void)snprintf(ctx->error, sizeof ctx->error, "%s", "path must be text");
             return WP_ERR_INVALID;

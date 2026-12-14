@@ -197,6 +197,12 @@ static void test_routes(void)
     CHECK(call_tool(&t_services, "{\"include_arguments\":true}", &c) == WP_OK && local_runs == 1 && pipe_fake.opens == 0);
     reset(SVC_STATE_RUNNING, ANS_RESULT);
     CHECK(call_tool(&t_services, "{\"include_arguments\":false}", &c) == WP_OK && local_runs == 0 && from_service(&c));
+    /* null counts as not given (Phase 14): the call without the key, so the service's */
+    reset(SVC_STATE_RUNNING, ANS_RESULT);
+    CHECK(call_tool(&t_services, "{\"include_arguments\":null}", &c) == WP_OK && local_runs == 0 && from_service(&c));
+    /* a wrong type goes to the front-end, which refuses it (test_slowpc_tools, test_process_detail) */
+    reset(SVC_STATE_RUNNING, ANS_RESULT);
+    CHECK(call_tool(&t_services, "{\"include_arguments\":\"yes\"}", &c) == WP_OK && local_runs == 1 && pipe_fake.opens == 0);
 
     /* the service's own context never proxies (remote is NULL there, and via_service set) */
     reset(SVC_STATE_RUNNING, ANS_RESULT);

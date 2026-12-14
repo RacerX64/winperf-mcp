@@ -160,7 +160,6 @@ static void test_inputs_and_clamping(void)
         static const struct { const char *args; const char *says; } bad[] = {
             {"{\"minute_back\":5}", "unknown input \"minute_back\""},
             {"{\"logs\":\"System\"}", "logs: must be an array of strings"},
-            {"{\"logs\":[]}", "logs: must have 1 to 3 items"},
             {"{\"logs\":[\"Security\"]}", "Security log is not readable"},
             {"{\"logs\":[\"system\"]}", "items must be System, Application or Setup"},
             {"{\"logs\":[\"System\",\"System\"]}", "must not repeat"},
@@ -275,6 +274,119 @@ static void test_hostile_text(void)
 
 static size_t clamped_count(run *x) { return yyjson_mut_arr_size(get(x->call.structured, "clamped", NULL)); }
 
+/* What a call asked the reader for, and what it listed: enough to say that two calls were the
+ * same call. */
+typedef struct asked {
+    ev_query q;
+    bool paged;
+    size_t clamped;
+    uint64_t groups;
+} asked;
+
+static bool ask(const char *json_args, asked *out)
+{
+    run x;
+    bool ok;
+    fake_reset();
+    load_events();
+    call_tool(&x, json_args, true);
+    ok = ok_result(&x);
+    if (!ok) (void)fprintf(stderr, "refused: %s\n   %s\n", json_args, x.call.is_error ? x.call.error_text : "(no result)");
+    memset(out, 0, sizeof *out);
+    if (ok) {
+        out->q = fake.last_query;
+        out->paged = fake.last_query.page != NULL;
+        out->clamped = clamped_count(&x);
+        out->groups = yyjson_mut_get_uint(get(x.call.structured, "data", "group_count"));
+    }
+    done(&x);
+    return ok;
+}
+
+static bool same_ask(const asked *a, const asked *b)
+{
+    return memcmp(a->q.logs, b->q.logs, sizeof a->q.logs) == 0 && a->q.minutes_back == b->q.minutes_back &&
+           a->q.severity == b->q.severity && a->q.event_id_count == b->q.event_id_count &&
+           memcmp(a->q.event_ids, b->q.event_ids, sizeof a->q.event_ids) == 0 && a->paged == b->paged &&
+           a->clamped == b->clamped && a->groups == b->groups;
+}
+
+/* Phase 14: the eleven calls of 2026-12-14 (build\p14-repro-messages-of.ps1 on the owner's PC,
+ * after Claude desktop had three recent_events calls with messages_of refused in one answer on
+ * the second laptop). An input given as null, or logs / event_ids given as an empty list,
+ * counts as not given: each such call must be the call without that key, not a refusal and
+ * not a different answer. Before 0.14.0: 2 to 9 and 11 were refused. */
+#define M_OF "\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":153}," \
+             "\"minutes_back\":1440,\"severity\":\"info\",\"max_messages\":10"
+static void test_null_and_empty_lists(void)
+{
+    static const char *const with_messages_of[] = {
+        "{" M_OF ",\"logs\":null}",      /* 2 */
+        "{" M_OF ",\"logs\":[]}",        /* 3 */
+        "{" M_OF ",\"providers\":null}", /* 4 */
+        "{" M_OF ",\"providers\":[]}",   /* 5 */
+        "{" M_OF ",\"event_ids\":null}", /* 6 */
+        "{" M_OF ",\"event_ids\":[]}",   /* 7 */
+        "{" M_OF ",\"logs\":null,\"providers\":null,\"event_ids\":null,\"cursor\":null,\"fold\":null}",
+    };
+    static const char *const plain[] = {
+        "{\"minutes_back\":60,\"logs\":null}",      /* 8 */
+        "{\"minutes_back\":60,\"logs\":[]}",        /* 9 */
+        "{\"minutes_back\":60,\"providers\":[]}",   /* 10: as before 0.14.0 */
+        "{\"minutes_back\":60,\"top_n\":null}",     /* 11 */
+        "{\"minutes_back\":60,\"event_ids\":[],\"severity\":null,\"messages_of\":null}",
+    };
+    asked control, base, got;
+    size_t i;
+
+    CHECK(ask("{" M_OF "}", &control)); /* 1: the control */
+    CHECK(control.paged && control.q.event_id_count == 1u && control.q.event_ids[0] == 153u);
+    CHECK(control.q.minutes_back == 1440u && control.clamped == 0u);
+    for (i = 0; i < sizeof with_messages_of / sizeof with_messages_of[0]; i++) {
+        CHECK(ask(with_messages_of[i], &got));
+        if (!same_ask(&control, &got)) {
+            (void)fprintf(stderr, "not the control's call: %s\n", with_messages_of[i]);
+            CHECK(0);
+        }
+    }
+
+    CHECK(ask("{\"minutes_back\":60}", &base)); /* what 8, 9, 10 and 11 must equal */
+    CHECK(!base.paged && base.q.event_id_count == 0u && base.q.minutes_back == 60u && base.clamped == 0u);
+    CHECK(base.q.logs[EV_LOG_SYSTEM] && base.q.logs[EV_LOG_APPLICATION] && !base.q.logs[EV_LOG_SETUP]);
+    for (i = 0; i < sizeof plain / sizeof plain[0]; i++) {
+        CHECK(ask(plain[i], &got));
+        if (!same_ask(&base, &got)) {
+            (void)fprintf(stderr, "not the call without the key: %s\n", plain[i]);
+            CHECK(0);
+        }
+    }
+
+    /* still refused: the three inputs really given beside messages_of (the cases above them in
+     * test_event_ids_and_lookback), an unknown key that is null, and a required part of
+     * messages_of that is null */
+    {
+        static const struct { const char *args; const char *says; } bad[] = {
+            {"{" M_OF ",\"logs\":\"System\"}", "do not give logs, providers or event_ids with it"},
+            {"{" M_OF ",\"event_ids\":0}", "do not give logs, providers or event_ids with it"},
+            {"{" M_OF ",\"log\":null}", "unknown input \"log\""},
+            {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":null}}",
+             "messages_of: invalid input event_id: is required"},
+            {"{\"messages_of\":{\"log\":null,\"provider\":\"disk\",\"event_id\":153}}", "log must be System"},
+        };
+        run x;
+        for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+            fake_reset();
+            call_tool(&x, bad[i].args, true);
+            if (!is_error_with(&x, bad[i].says)) {
+                (void)fprintf(stderr, "case %u: got \"%s\"\n", (unsigned)i, x.call.error_text);
+                CHECK(0);
+            }
+            CHECK_EQ_INT(fake.events_calls, 0);
+            done(&x);
+        }
+    }
+}
+
 /* event_ids at 1 and 8 go into the query; with them 30 days; without them a 30-day request is
  * clamped to 24 hours and listed in clamped[]. */
 static void test_event_ids_and_lookback(void)
@@ -313,7 +425,6 @@ static void test_event_ids_and_lookback(void)
 
     {
         static const struct { const char *args; const char *says; } bad[] = {
-            {"{\"event_ids\":[]}", "event_ids: must have 1 to 8 items"},
             {"{\"event_ids\":[1,2,3,4,5,6,7,8,9]}", "event_ids: must have 1 to 8 items"},
             {"{\"event_ids\":[65536]}", "items must be whole numbers from 0 to 65535"},
             {"{\"event_ids\":[-1]}", "items must be whole numbers from 0 to 65535"},
@@ -618,6 +729,7 @@ int main(void)
     test_cut_and_limits();
     test_hostile_text();
     test_event_ids_and_lookback();
+    test_null_and_empty_lists();
     test_log_reach();
     test_messages_worst_size(); /* first: it fills bigs[], which the period test uses */
     test_messages_folded();

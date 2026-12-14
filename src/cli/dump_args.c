@@ -250,9 +250,14 @@ static wp_status add_item(dump_ctx *ctx, const char *name, const char *s, size_t
     return WP_OK;
 }
 
+yyjson_val *dump_arg_given(dump_ctx *ctx, const char *name)
+{
+    return arg_given(ctx->args, name);
+}
+
 wp_status dump_arg_list(dump_ctx *ctx, const char *name, size_t max, char ***out, size_t *count)
 {
-    yyjson_val *v = json_get(ctx->args, name);
+    yyjson_val *v = arg_given(ctx->args, name);
     char **items;
     wp_status st;
 

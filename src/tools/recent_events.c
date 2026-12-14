@@ -79,7 +79,7 @@ static size_t log_index(const char *s, size_t len)
 static wp_status read_messages_of(arg_reader *r, events_input *in)
 {
     static const char *const mkeys[] = {"log", "provider", "event_id"};
-    yyjson_val *v = json_get(r->args, "messages_of");
+    yyjson_val *v = arg_given(r->args, "messages_of");
     arg_reader sub;
     const char *log = NULL;
     size_t log_len = 0, k;
@@ -89,8 +89,8 @@ static wp_status read_messages_of(arg_reader *r, events_input *in)
         (void)snprintf(r->error, sizeof r->error, "invalid input messages_of: must be an object with log, provider and event_id");
         return WP_ERR_INVALID;
     }
-    if (json_get(r->args, "logs") != NULL || json_get(r->args, "providers") != NULL ||
-        json_get(r->args, "event_ids") != NULL) {
+    if (arg_list_given(r->args, "logs") || arg_list_given(r->args, "providers") ||
+        arg_list_given(r->args, "event_ids")) { /* given: not null, not an empty list (args.h) */
         (void)snprintf(r->error, sizeof r->error,
                        "invalid input messages_of: it names its own log, provider and event_id; do not give logs, "
                        "providers or event_ids with it");

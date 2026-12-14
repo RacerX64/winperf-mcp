@@ -536,8 +536,11 @@ static void test_inputs(void)
         {"{\"pid\":-1}", "invalid input pid: must be 0 to 4294967295 (got -1)"},
         {"{\"pid\":4294967296}", "(got 4294967296)"},
         {"{\"pid\":\"100\"}", "(got a string)"},
-        {"{\"pid\":null}", "(got null)"},
+        {"{\"pid\":null}", "invalid input pid: is required"}, /* null: not given (Phase 14) */
         {"{\"pid\":100,\"include_thread_modules\":\"yes\"}", "invalid input include_thread_modules"},
+        /* a wrong type for the input that routes to the front-end (svc_policy.c): refused there */
+        {"{\"pid\":100,\"include_command_line\":\"yes\"}",
+         "invalid input include_command_line: must be true or false (got a string)"},
         {"{\"pid\":100,\"include_environment\":true}", "unknown input \"include_environment\""},
         {"{\"pid\":100,\"top_threads\":2.5}", "must be a whole number"},
     };
@@ -549,6 +552,7 @@ static void test_inputs(void)
         call_tool(&x, bad[i].args, true);
         if (!tool_error(&x, bad[i].says)) {
             (void)fprintf(stderr, "  (case %u)\n", (unsigned)i);
+            CHECK(0); /* Phase 14: this only printed; a wrong sentence did not fail the test */
         }
         CHECK_EQ_INT(fake.snap_calls, 0); /* refused before any sampling */
         done(&x);

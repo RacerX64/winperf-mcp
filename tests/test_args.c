@@ -111,7 +111,7 @@ static void test_uint_rules(void)
     {
         static const char *const bad[] = {
             "{\"window_seconds\":2.5}", "{\"window_seconds\":3.0}", "{\"window_seconds\":1e1}",
-            "{\"window_seconds\":\"3\"}", "{\"window_seconds\":true}", "{\"window_seconds\":null}",
+            "{\"window_seconds\":\"3\"}", "{\"window_seconds\":true}",
             "{\"window_seconds\":[3]}", "{\"window_seconds\":{}}", "{\"top_n\":1e30}",
         };
         size_t i;
@@ -191,6 +191,91 @@ static void test_bool_and_choice(void)
             finish(&h);
         }
     }
+}
+
+/* Phase 14: a key whose value is JSON null counts as not given, for every kind of input, and
+ * an empty list where at least one item is needed counts as not given too. "Not given" must
+ * be exactly what an absent key gives: the same value out, nothing in clamped[], no error. */
+static void test_null_is_not_given(void)
+{
+    static const char *const list_keys[] = {"logs", "providers", "event_ids", "entry", "pid", "top_n"};
+    static const char *const both[] = {
+        "{}", /* absent */
+        "{\"window_seconds\":null,\"top_n\":null,\"include_thread_modules\":null,\"sort_by\":null,"
+        "\"entry\":null,\"logs\":null,\"providers\":null,\"event_ids\":null}",
+    };
+    harness h;
+    size_t i;
+    for (i = 0; i < 2; i++) {
+        uint32_t v = 99, ids[4] = {7, 7, 7, 7};
+        bool b = true;
+        size_t idx = 9, count = 9, len = 9, lens[4] = {0, 0, 0, 0};
+        const char *s = "x", *items[4] = {NULL, NULL, NULL, NULL};
+        start(&h, both[i]);
+        CHECK(arg_uint(&h.r, "window_seconds", 3, 1, 10, &v) == WP_OK && v == 3);
+        CHECK(arg_uint(&h.r, "top_n", 10, 1, 25, &v) == WP_OK && v == 10);
+        CHECK(arg_bool(&h.r, "include_thread_modules", false, &b) == WP_OK && !b);
+        CHECK(arg_bool(&h.r, "include_thread_modules", true, &b) == WP_OK && b);
+        CHECK(arg_choice(&h.r, "sort_by", sorts, 3, 2, &idx) == WP_OK && idx == 2);
+        CHECK(arg_string(&h.r, "entry", 64, &s, &len) == WP_OK && s == NULL && len == 0);
+        CHECK(arg_string_list(&h.r, "logs", 1, 3, items, lens, &count) == WP_OK && count == 0);
+        count = 9;
+        CHECK(arg_string_list(&h.r, "providers", 0, 4, items, lens, &count) == WP_OK && count == 0);
+        count = 9;
+        CHECK(arg_uint_list(&h.r, "event_ids", 1, 4, 0, 65535, ids, &count) == WP_OK && count == 0);
+        CHECK(arg_given(h.r.args, "top_n") == NULL && !arg_list_given(h.r.args, "logs"));
+        CHECK(strcmp(clamped_text(&h), "[]") == 0); /* nothing clamped, nothing echoed */
+        CHECK(h.r.error[0] == '\0');
+        finish(&h);
+    }
+
+    /* a required input given as null is refused as missing, in the words used for an absent key */
+    {
+        uint32_t pid = 0;
+        start(&h, "{\"pid\":null}");
+        CHECK(arg_uint_required(&h.r, "pid", 0, 0xFFFFFFFFu, &pid) == WP_ERR_INVALID);
+        CHECK(strstr(h.r.error, "invalid input pid: is required") != NULL && strstr(h.r.error, "null") == NULL);
+        finish(&h);
+    }
+
+    /* an empty list: not given where one item is needed; an empty list as such where none is */
+    {
+        uint32_t ids[4] = {0, 0, 0, 0};
+        size_t count = 9, lens[4] = {0, 0, 0, 0};
+        const char *items[4] = {NULL, NULL, NULL, NULL};
+        start(&h, "{\"logs\":[],\"providers\":[],\"event_ids\":[]}");
+        CHECK(arg_string_list(&h.r, "logs", 1, 3, items, lens, &count) == WP_OK && count == 0);
+        count = 9;
+        CHECK(arg_string_list(&h.r, "providers", 0, 4, items, lens, &count) == WP_OK && count == 0);
+        count = 9;
+        CHECK(arg_uint_list(&h.r, "event_ids", 1, 4, 0, 65535, ids, &count) == WP_OK && count == 0);
+        CHECK(!arg_list_given(h.r.args, "logs") && !arg_list_given(h.r.args, "providers") &&
+              !arg_list_given(h.r.args, "event_ids"));
+        CHECK(arg_given(h.r.args, "logs") != NULL); /* the key is there: only the list readers skip it */
+        CHECK(h.r.error[0] == '\0');
+        finish(&h);
+    }
+
+    /* given, and still judged: a wrong type and a list with items are not "not given" */
+    {
+        size_t count = 0, lens[4] = {0, 0, 0, 0};
+        const char *items[4] = {NULL, NULL, NULL, NULL};
+        start(&h, "{\"logs\":\"System\",\"providers\":[\"a\"],\"event_ids\":0}");
+        CHECK(arg_list_given(h.r.args, "logs") && arg_list_given(h.r.args, "providers") &&
+              arg_list_given(h.r.args, "event_ids"));
+        CHECK(arg_string_list(&h.r, "logs", 1, 3, items, lens, &count) == WP_ERR_INVALID);
+        CHECK(strstr(h.r.error, "must be an array of strings (got a string)") != NULL);
+        finish(&h);
+    }
+
+    /* an unknown key is refused whatever its value: null does not hide it */
+    start(&h, "{\"top_n\":null,\"windowSeconds\":null}");
+    CHECK(arg_check_keys(&h.r, list_keys, 6) == WP_ERR_INVALID);
+    CHECK(strstr(h.r.error, "unknown input \"windowSeconds\"") != NULL);
+    finish(&h);
+    start(&h, "{\"top_n\":null,\"logs\":null}");
+    CHECK(arg_check_keys(&h.r, list_keys, 6) == WP_OK);
+    finish(&h);
 }
 
 /* The log line's argument text (front-end and service, design 10): order kept, strings
@@ -285,5 +370,6 @@ int main(void)
     test_uint_rules();
     test_required();
     test_bool_and_choice();
+    test_null_is_not_given();
     return CHECK_DONE();
 }

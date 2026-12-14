@@ -100,6 +100,10 @@ wp_status dump_read_system_args(dump_ctx *ctx, system_args *out);
  */
 wp_status dump_arg_list(dump_ctx *ctx, const char *name, size_t max, char ***out, size_t *count);
 
+/* The value of argument `name`, or NULL when it is not given: absent, or JSON null
+ * (tools/args.h, arg_given: --dump reads arguments by the tools' rules). */
+yyjson_val *dump_arg_given(dump_ctx *ctx, const char *name);
+
 /* ---- --dump events ------------------------------------------------------------------ */
 
 extern const char *const events_keys[];

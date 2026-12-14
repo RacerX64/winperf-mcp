@@ -45,7 +45,7 @@ typedef struct eventpage_args {
 /* A text argument; *out stays NULL when it is absent and not required. */
 static wp_status arg_text(dump_ctx *ctx, const char *name, bool required, const char **out)
 {
-    yyjson_val *v = json_get(ctx->args, name);
+    yyjson_val *v = dump_arg_given(ctx, name);
     *out = NULL;
     if (v == NULL && !required) return WP_OK;
     if (v == NULL || !yyjson_is_str(v) || memchr(yyjson_get_str(v), '\0', yyjson_get_len(v)) != NULL) {
@@ -77,7 +77,7 @@ static wp_status read_args(dump_ctx *ctx, eventpage_args *a)
         (st = arg_text(ctx, "cursor", false, &a->cursor)) != WP_OK) {
         return st;
     }
-    if (json_get(ctx->args, "log") == NULL || json_get(ctx->args, "event_id") == NULL) {
+    if (dump_arg_given(ctx, "log") == NULL || dump_arg_given(ctx, "event_id") == NULL) {
         (void)snprintf(ctx->error, sizeof ctx->error, "arguments log, provider and event_id are required");
         return WP_ERR_INVALID;
     }

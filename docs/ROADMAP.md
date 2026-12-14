@@ -850,7 +850,7 @@ once more; that repetition is what guarantees one build for the service and the 
   warning. The program inside a bundle is the same signed program.
 - **Maintenance:** GitHub warns that actions used by the workflow target an older Node.js.
 
-## Phase 14 — The first public release  (built in the private repository 2026-12-13; the new repository, the rc, the gate and publication are ahead: `build\p14-plan.md`)
+## Phase 14 — The first public release  (built in the private repository 2026-12-13; the public repository and `v0.14.0-rc1` 2026-12-14; `v0.14.0`, the gate and publication are ahead: `build\p14-plan.md`)
 
 Collected from what Phase 13 recorded; nothing here is newly decided. The records above, under
 Phase 13, hold the detail.
@@ -902,6 +902,28 @@ Phase 13, hold the detail.
   sentence is what changes. The install guide tells a person to read
   the uninstaller's result to the end, whatever the heading becomes.
 
+### Recorded from the release candidate's laptop session  (the design reviewer, 2026-12-14; for after 0.14.0, none built)
+
+- **A tool reports the PC's offset from UTC.** On the laptop the assistant gave times in UTC
+  and asked the person for the time zone. The skill says "local time", and no tool gives the
+  offset that would let the assistant follow it.
+- **The uninstaller looks whether an AI app is running, and offers Check again**, as Setup's
+  fourth screen does. 0.14.0 says it in words only: the first window says that a running
+  app's entry cannot be removed, and the result says "Usually the app was running: close it
+  completely first."
+- **The signing identifiers that are not secrets move from the environment's secrets to its
+  variables**, so that the signing job's log reads plainly: in 0.14.0's log the program's
+  name reads `***`, because one secret's value equals it. Decide then which of the five are
+  secrets at all. The signing job is not changed between the rc that proved it and 0.14.0.
+- **`history`'s message tells "installed, not started yet" from "not installed".** Today the
+  program knows only that nothing answers at the service's pipe, and calls that state
+  `absent`: one sentence for both, ending "Run the winperf-mcp installer", which is wrong
+  advice in the first minutes after Windows starts (the service is a delayed start). To
+  tell them apart it would have to ask Windows' service manager whether a service named
+  `winperf-mcp` is registered, and its state: a read the set-up commands make
+  (`--verify-install`) and a tool call does not make today. Until then the guide and the
+  skill say to ask again after a few minutes.
+
 ## Candidates — What the service shows of another person's programs  (after 0.14.0; each changes D16 and is decided on its own)
 
 Recorded in Phase 14 (the owner, on the design reviewer's recommendation, 2026-12-13). D16
@@ -930,6 +952,11 @@ passes `--no-service` (always "for my AI assistant only", whatever else is insta
 has no log part). The manifest's tool list is written from the program's own answer, with a
 test. Packed by the project's own script, repeatable like the skill's zip. No change to
 `--verify-install`. Its own run on the second laptop, with Claude desktop's warning recorded.
+
+**To research with the bundle** (the design reviewer, 2026-12-14, from the release
+candidate's laptop session): Claude's upload dialog accepts a plugin whose manifest declares
+its components, so one plugin that carries the skill and the server's set-up together is
+worth researching.
 
 **A gap the design must close:** `history`'s message for `--no-service` says "Remove that
 option from the AI app's entry for winperf." A bundle's user cannot: the option is inside the

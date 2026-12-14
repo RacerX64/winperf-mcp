@@ -164,7 +164,7 @@ kernel32.dll's numeric major version as its text says (10).
 | `verify` | the lines and exit code of `--verify-install` (`src/setup/verify.c`, Phase 13, D24): every check passing with and without the service; each check failing in turn with its own line and exit code 1; a service registered as another program; two failures both listed; every report says nothing was changed |
 | `reg` | registering with a client and undoing it on a fake file system (`src/setup/reg.c`, Phase 13, D22): the order of the steps, a failure injected at each, every refusal, the record, the comparison of security descriptors, and that a made-up secret in the client's file never reaches a message or the record |
 | `skill_zip` | the skill as a release carries it (`scripts\package-skill.ps1`, Phase 14): the check refuses ten wrong zips, each for its own fault (a backslash in an entry name, no top-level folder or a second one, a file the tree does not hold, a `..` part, no `SKILL.md`, `SKILL.md` changed by one byte, no description, another name, no front matter), and passes the right one; the same files packed twice, three seconds apart, are the same bytes, and another entry time gives other bytes. Run by Windows PowerShell; needs no Node.js |
-| `release_files` | what a release holds besides the setup (`installer\ci\draft-release.ps1`, Phase 14), on made-up files and a sample changelog under `tests\release`: `SHA256SUMS.txt` in `sha256sum` form; the notes with the publisher's placeholder, the files, how to check a download and the version's section of the changelog, whole and nothing of another version; an `-rc` tag marked as a pre-release and "not for installing"; the command's arguments, always a draft; twelve refusals, each for its own reason (a tag that is not a version, a file that is not the verified one, a name or a changelog that does not agree with the tag). It never calls `gh` |
+| `release_files` | what a release holds besides the setup (`installer\ci\draft-release.ps1`, Phase 14), on made-up files and a sample changelog under `tests\release`: `SHA256SUMS.txt` in `sha256sum` form; the notes with the publisher's placeholder, the files, how to check a download and the version's section of the changelog, whole and nothing of another version; an `-rc` tag marked as a pre-release and "not for installing"; the command's arguments, always a draft; thirteen refusals, each for its own reason (a tag that is not a version, a file that is not the verified one, a name or a changelog that does not agree with the tag, a release whose section of the changelog still says "Not yet shown by any run", which an rc's notes may carry). It never calls `gh` |
 | `history_schema` | every `history` result `test_history_tool` builds, written by `test_history_tool_dump` and checked against `docs/schemas/history.output.json` (needs Node.js; Phase 7) |
 
 ### CI (Phase 13)
@@ -520,12 +520,16 @@ first line in every part.
 run with windows the exit code is not a result: the screen and the `/RESULT` file are, and
 Setup ends with 0 whenever it ran to its last screen, as before. (A person reads the screen;
 and what Windows does with a non-zero code from an installer a person clicked through has not
-been checked. ROADMAP records that as a later decision.) The rule in a silent run: **0 only
+been checked. ROADMAP records that as a later decision. Inno Setup calls the script's function
+in such a run too, and it returns 0: seen on the laptop, 2026-12-14, in Setup's log.) The rule in a silent run: **0 only
 when the first line is one of the four finished results, 20 for every other first line**, by
 Inno Setup's `GetCustomSetupExitCode`, which it calls only when Setup ran to completion and
 would have ended with 0. Where Setup stops earlier it ends with a code of its own and never
 asks the script. The test `installer_results` fails when a first line Setup can write is on
-neither of its two lists, so a result added later cannot become 0 by accident.
+neither of its two lists, so a result added later cannot become 0 by accident. It also fails
+unless the result's line about the skill is written once, between NEXT and FOR LATER, and
+only when the run finished and Claude desktop is set up; CI's installer job reads that line
+in a real result.
 
 | Setup: the first line of the result | When | Exit code, silent | Seen |
 |---|---|---|---|
@@ -607,7 +611,11 @@ removed, except what the uninstaller lists below..." (seen in CI with a file hel
 log's place; exit code 20 in a silent run); anything else gives the `NOT FINISHED` that names
 Installed apps. The test `uninstaller_results` fails when the uninstaller can write a first
 line that is not on its list, when the program stops writing a line the uninstaller gives
-advice for, or when the program writes `LEFT:` or `KEPT:` in a new place.
+advice for, or when the program writes `LEFT:` or `KEPT:` in a new place. It also fails
+unless the first window says to close the AI apps completely and why, and unless "Usually the
+app was running: close it completely first." stands under a `LEFT:` line about an entry and
+nowhere else (a kept entry gets the same steps without it). No run leaves an entry because
+an app is running: that is seen on a real PC only.
 
 **CI's `installer` job** (only when a pull request changes `installer/` or the workflow, and on
 a tag or a manual run) gets the pinned compiler, proves it genuine three ways, builds the
@@ -643,7 +651,9 @@ What the job refuses or checks, in order:
 3. The five secrets must be there and shaped as expected. No value is printed. (Six until
    Phase 14: `AZURE_SUBSCRIPTION_ID` was checked and used nowhere.) They belong to the
    environment `signing`. A wrong one is corrected there; a failed signing run is not run
-   again: its log is read, and an rc gets a new rc tag.
+   again: its log is read, and an rc gets a new rc tag. In this job's log the program's name
+   reads `***`: one secret's value equals it, and GitHub hides a secret's value wherever it
+   is printed.
 4. Microsoft's signing library is downloaded at a pinned version; its SHA-256 and its own
    publisher signature are checked.
 5. After signing, for the program and the setup: valid signature, publisher as expected, RSA
@@ -659,9 +669,10 @@ keeps a signature valid afterwards.
 
 **From 0.14.0 the job runs in the GitHub environment `signing`** (DESIGN D25): it waits for
 the owner's approval of that run, and the credential in Azure names the environment, not a
-tag. The steps below are as they were run for 0.13.0's rc tags, with what changes marked;
-the plan for the new repository (Phase 14) has them one command per line, and nothing of
-the new form has run yet.
+tag. The steps below are as they were run for 0.13.0's rc tags, with what changes marked.
+The new form first ran for `v0.14.0-rc1` on 2026-12-14 (run 49281966815). Administrators
+may not bypass the environment's rules: GitHub ticks that setting by default when an
+environment is made, and it is unticked, so the owner's own run waits for approval too.
 
 **The owner's part, for each tag that is to sign** (the first-time set-up is in
 `docs\DISTRIBUTION_NOTES.md`, section D):
@@ -670,8 +681,7 @@ the new form has run yet.
    credentials, Add credential. Scenario "GitHub Actions deploying Azure resources"; the
    organization and repository with their numeric IDs; entity type Tag; the exact tag name.
    Azure does not match patterns for tags, so each tag is named. (From 0.14.0: entity type
-   Environment, the name `signing`. To be confirmed by the first signing run in the new
-   repository.)
+   Environment, the name `signing`. Azure accepted it at the first try, 2026-12-14.)
 2. Put the tag on a commit of `main` and push it:
    ```
    git checkout main
@@ -695,17 +705,27 @@ publisher's placeholder in the notes, reads them as GitHub shows them, and publi
 after the gate. On every pull request that builds the installer, `installer_release` runs
 the same script as a dry run on its own unsigned files.
 
-**Not proven by any run in this repository**, which pushes no tag again. First shown by the
-first tag in the public repository:
-- the environment: that the signing job waits for the owner's approval, and that only a `v*`
-  tag may use it;
-- the subject GitHub presents to Azure for an environment's job, and that Azure accepts it
-  with a credential of entity type Environment;
-- the signing job's new output (the signed setup's SHA-256) reaching `release_draft`;
-- the two artifacts reaching `release_draft` (the signed files; the skill's zip);
-- `gh release create --draft --verify-tag` with the workflow's token and `contents: write`;
-- reading the draft back (`gh release view --json`) and comparing names and sizes;
-- what the draft's page shows, and that nobody but the owner sees it;
+**What the first tag in the public repository showed** (`v0.14.0-rc1`, 2026-12-14, run
+49281966815, green; its log was read against each line):
+- the signing job waited for the owner's approval;
+- the subject GitHub presents to Azure for an environment's job names the environment, and
+  Azure accepted it with a credential of entity type Environment;
+- the signing job's new output (the signed setup's SHA-256) reached `release_draft`;
+- the two artifacts reached `release_draft` (the signed files; the skill's zip);
+- `gh release create --draft --verify-tag` worked with the workflow's token and
+  `contents: write`;
+- the draft was read back (`gh release view --json`), and names and sizes agreed;
+- the draft's page is marked as a pre-release and "not for installing"; signed out, it is
+  not there;
+- the skill's zip, rebuilt from the tag on the owner's PC, has the SHA-256 beside its name in
+  the draft's `SHA256SUMS.txt`.
+
+**Still not shown by any run:**
+- that the environment refuses a run that is not for a `v*` tag: the rule is set, and
+  nothing has tried it;
+- that `release_draft` does not run when the signing job refuses a tag whose commit is not
+  on `main`: read from the workflow only (the refusal itself is shown by every run's
+  self-test);
 - immutable releases: what is locked when the owner publishes.
 
 **Rebuilding the skill's zip from a tag, to compare it with the release's.** The same tree

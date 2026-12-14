@@ -203,8 +203,8 @@ reliable shape:
 
 ## The background service (optional)
 
-The service lets the program read more about programs that belong to Windows, and keep a
-history. It is installed only when you run `--install-service` from an
+The service lets the program read more about programs that belong to Windows (more of them,
+not all: Windows protects some of its own even from the service), and keep a history. It is installed only when you run `--install-service` from an
 administrator terminal.
 
 - It runs with almost every right removed: one Windows privilege (the one every program has),

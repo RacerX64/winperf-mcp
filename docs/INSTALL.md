@@ -61,8 +61,18 @@ signer. If the name is different, or there is no signature, do not run the file.
 The signed installer runs where Smart App Control is on, and Smart App Control is never turned
 off to install this. Do not turn it off, and do not add an exclusion to your antivirus.
 
-If Windows blocks the file or warns you about it, that is not expected: stop, do not look for
-a way round it, and [open an issue](../../../issues) saying what Windows showed, word for word.
+**Your browser may warn you at the download.** Microsoft Edge did when this release was
+tested, on 2026-12-14: "winperf-mcp-setup-0.14.0.exe isn't commonly downloaded. Make sure you
+trust winperf-mcp-setup-0.14.0.exe before you open it". That message is about how few people
+have downloaded a new file. It is not a finding about the file; Microsoft describes the check
+in [How can SmartScreen help protect me in Microsoft Edge?](https://support.microsoft.com/edge/how-can-smartscreen-help-protect-me-in-microsoft-edge).
+If you see it: keep the file through Edge's own menu (the choice is named "Keep"), then check
+the SHA-256 and the signer as section 2 says, and only then run it. Only Edge was seen, on
+that date; another browser, or Edge on another day, may show something else or nothing.
+
+**Stop and report** if a message says the file is unsafe, malicious or blocked, or if any
+window from Smart App Control appears. Do not look for a way round it:
+[open an issue](../../../issues) saying what was shown, word for word.
 
 ## 4. Install: the six screens
 
@@ -83,7 +93,7 @@ installer again.
 - **"With the background service - Windows asks for an administrator once."** "Everything
   above, and a small service that runs all the time. It keeps the last hour of measurements
   in memory, so the assistant can answer "what happened ten minutes ago?", and it can read
-  more about programs that belong to Windows itself: most of them, not all. Windows protects
+  more about programs that belong to Windows itself: more of them, not all. Windows protects
   some of its own even from the service. Of another person's programs, when two people are
   signed in, it opens none. Its look back in time covers them like every program: their names
   and how busy they were, and, if you tick the recording option, when each started and
@@ -141,7 +151,8 @@ other program or place, choose No.
 
 **Screen 6, "Result".** The first line says how it ended; a plain `INSTALLED` means everything
 you asked for was done. Below it: what was done, a read-only check of the install, what to do
-next, and three things for later (where the program is, how to remove it, and the commands
+next (when Claude desktop is set up, also where the optional skill is; the installer does not
+add it), and three things for later (where the program is, how to remove it, and the commands
 for a diagnostics file and for repeating the check).
 
 **[Copy this text]** copies the result with your account's and your PC's names left out. Text
@@ -200,13 +211,12 @@ measures before it answers. Without it, an assistant sometimes answers a general
 ("my internet feels slow") from general knowledge and measures nothing. The installer does not
 add the skill; you do, once:
 
-1. In Claude, open Customize, then Skills.
-2. Upload the file `winperf-diagnostics-skill.zip` as you downloaded it; do not unpack it.
-   (The exact names of the buttons are not given here yet: they are read off Claude's screens
-   when the release is tested, and added then. Anthropic's own article has the current steps:
-   [Use skills in Claude](https://support.claude.com/en/articles/12512180).)
-3. The skill then appears in your list of skills with a switch. To stop using it, switch it
-   off or remove it from that list.
+1. In Claude desktop, open Plugins, then Add, then Upload plugin. (The labels as they were
+   seen on 2026-12-14; Claude's screens change. Anthropic's own article has the current
+   steps: [Use skills in Claude](https://support.claude.com/en/articles/12512180).)
+2. Choose the file `winperf-diagnostics-skill.zip` as you downloaded it; do not unpack it.
+3. Claude then lists it under "Your plugins" as "Winperf diagnostics" and says to start a new
+   session to use it. To stop using it, remove it in the same place.
 
 If your plan or organisation does not allow adding a skill, winperf still works: begin your
 question with "Use winperf to ...". The same goes for an AI app that has no skills.
@@ -240,7 +250,9 @@ rule that lets you check what is sent: nothing, or with the test on, pings.
 ## 9. Uninstall
 
 Windows Settings, Apps, Installed apps, winperf-mcp, Uninstall. Start it normally: like the
-installer, the uninstaller refuses to run with administrator rights. Close your AI apps first.
+installer, the uninstaller refuses to run with administrator rights. Close your AI apps
+completely first, also from the icons near the clock: a running app rewrites its own settings
+file, so its entry cannot be removed.
 
 It shows what it will remove before it removes anything. With the service, Windows asks for an
 administrator once.
@@ -261,7 +273,7 @@ when it is empty. **Read it to its end.**
 |---|---|---|
 | **`COULD NOT BE REMOVED`** | | |
 | `ONE FILE COULD NOT BE REMOVED` | the service is gone, but Windows could not be asked to delete its program; the folder in Program Files is still there | delete that folder yourself, as administrator |
-| a line beginning `LEFT:` | something in your account could not be removed; the line says what, with Windows' error number where there is one | the sentence under the line says what to do. For a log it is usually an AI app that still has the file open: close your AI apps, then delete the folder the sentence names |
+| a line beginning `LEFT:` | something in your account could not be removed; the line says what, with Windows' error number where there is one | the sentence under the line says what to do. For an AI app's entry it is usually that the app was running. For a log it is usually an AI app that still has the file open: close your AI apps, then delete the folder the sentence names |
 | **`KEPT ON PURPOSE`** | | |
 | `KEPT: AN ENTRY THAT IS YOURS` | by design: an AI app's entry named `winperf` whose command you pointed at something else was not touched | remove it yourself if you want: the app's own control first (Claude desktop offers "Remove server"; Antigravity has Delete in its list of MCP servers), else the file steps the result gives |
 | `KEPT: its data folder ..., which holds n item(s) this program did not create` | by design: a file that is not this program's is in its folder, so the folder was left alone | what is in it is yours; delete the folder the result names if you do not want it |
@@ -339,6 +351,10 @@ numbers follow.**
 | Runs when no AI app is open | no | yes | the list of running programs after a restart |
 | Time for a first answer after starting | measured | measured | the tool's own cost figure, three calls |
 
+**After Windows starts, the service starts a few minutes later.** Until then `history`
+answers that the service is "not installed or not started"; afterwards it covers only the
+time since the service started, and says so.
+
 ## 12. When something is not as described
 
 **The assistant answers without measuring.** Begin the question with "Use winperf to ...", or
@@ -347,7 +363,9 @@ add the skill (section 6).
 **The assistant says `history` is not available.** The message says why and what to do. The
 common one: "history needs the background service, which is not installed or not started on
 this PC. Run the winperf-mcp installer and choose "With the background service". The other
-tools work without it." That is not a fault: it is the install you chose.
+tools work without it." That is not a fault: it is the install you chose. With the service
+installed you can see the same sentence in the first few minutes after Windows starts: the
+service starts a little later than Windows. Ask again after a few minutes.
 
 **"Use winperf" finds no such tool.** The app was not set up, or was running while the
 installer ran. Close it completely, run `winperf-mcp.exe --list-clients`, and register it

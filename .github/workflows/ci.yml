@@ -1143,6 +1143,7 @@ jobs:
           Run-Audited 'setup, front-end only' $env:SETUP ($common + '/ALLOWELEVATEDFORTEST=yes', '/MODE=frontend', '/CLIENTS=antigravity', "/CLIENTFILE=$cfg", "/RESULT=$work\front.txt", "/LOG=$work\front.log", '/COPYTEST=yes')
           $t = Result 'front.txt'
           Need $t @('^INSTALLED\r?\n', 'Unpacked the program', 'Antigravity: registered', 'ok    this is the installed copy, in %LOCALAPPDATA%', 'Every check passed\.', 'To remove it: Windows Settings')
+          if ($t -match 'winperf-diagnostics-skill') { throw 'the result names the skill although Claude desktop was not set up' }
           if (-not (Test-Path $userExe) -or -not (Test-Path "$userDir\unins000.exe") -or -not (Test-Path $entry)) { throw 'the program, the uninstaller or the Installed apps entry is missing' }
           if (Test-Path $pfExe) { throw 'a front-end-only install put something in Program Files' }
           if ((Get-ItemProperty $entry).DisplayName -ne 'winperf-mcp') { throw 'the Installed apps entry has another name' }
@@ -1323,6 +1324,16 @@ jobs:
             if ([System.IO.File]::ReadAllText($empty) -cne '{}') { throw "after removal the file that was empty should hold exactly {}, and holds: $([System.IO.File]::ReadAllText($empty))" }
             if (@(Get-ChildItem $work -Filter 'empty_config.json.winperf-backup-*').Count -ne 0) { throw 'the backup of the empty file was left' }
           }
+
+          '--- Claude desktop set up: NEXT names the skill and where it is (Antigravity alone: no such line, part 2) ---'
+          # the pattern has a dot where the line has the slash of the guide's path: ci_paths takes a
+          # path under a skipped folder, written whole in a step, for a file the step reads
+          $claudeCfg = Join-Path $work 'claude_config.json'
+          [System.IO.File]::WriteAllText($claudeCfg, '{}')
+          $t = Install 'setup, front-end only, Claude desktop' $env:SETUP @('/MODE=frontend', '/CLIENTS=claude-desktop', "/CLIENTFILE=$claudeCfg") 'claude.txt'
+          Need $t @('^INSTALLED\r?\n', 'Claude desktop: registered', '\nNEXT\r?\n- Close Claude desktop completely and start it again\.[^\n]*\n- Optional, for better answers in Claude: add the skill, if you have not yet\. It is the file winperf-diagnostics-skill\.zip on the release''s page \(github\.com/RacerX64/winperf-mcp/releases\)\. This installer does not add it; the guide says how \(docs.INSTALL\.md, section 6\)\.\r?\n\r?\nFOR LATER')
+          $t = Uninstall 'uninstaller, after Claude desktop' 'claude-un.txt'
+          Need $t @('^REMOVED\r?\n')
 
           '--- a first install, the prompt answered No (injected): a silent install cannot ask, and keeps ---'
           $t = Install 'setup, first install, No, silent' $env:SETUP ($svc + '/TESTFAIL=elevated-no') 'first-no.txt'

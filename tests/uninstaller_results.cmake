@@ -151,6 +151,27 @@ if(NOT window_count EQUAL 2 OR NOT pas MATCHES "if UninstallSilent then begin\n 
   list(APPEND problems "installer/code_uninstall.pas names the administrator step's own window ${window_count} times, and this test expects 2, both only in a run with windows: in a silent run no window waits")
 endif()
 
+# ---- 4a. an AI app that is running (the second laptop, 2026-12-14. the wording is the design
+# reviewer's): the first window says to close the apps and why. Under a LEFT: line about an
+# entry the likely reason stands before the steps. A kept entry gets the same steps without it.
+string(FIND "${pas}" "S := 'Close your AI apps completely first, also from the icons near the clock. A running app rewrites its own settings file, so its entry cannot be removed.' + NL + NL +" at)
+if(at EQUAL -1)
+  list(APPEND problems "the uninstaller's first window no longer begins by saying to close the AI apps completely, also from the icons near the clock, and that a running app's entry cannot be removed")
+endif()
+string(FIND "${pas}" "if StartsWith(Line, 'LEFT: the entry in ') then\n    Result := 'Usually the app was running: close it completely first.' + NL + EntrySteps(Line, AppName)\n" at)
+if(at EQUAL -1)
+  list(APPEND problems "under a LEFT: line about an entry, installer/code_uninstall.pas no longer says [Usually the app was running: close it completely first.] before the steps")
+endif()
+string(REGEX MATCHALL "Usually the app was running" hits "${pas}")
+list(LENGTH hits hit_count)
+if(NOT hit_count EQUAL 1)
+  list(APPEND problems "installer/code_uninstall.pas says [Usually the app was running] in ${hit_count} places, and this test expects 1, under a LEFT: line about an entry: a kept entry was not left because an app was running")
+endif()
+string(FIND "${pas}" "        Steps := EntrySteps(Lines[I], AppName)" at)
+if(at EQUAL -1)
+  list(APPEND problems "installer/code_uninstall.pas no longer takes a kept entry's steps straight from EntrySteps: read what stands under KEPT: AN ENTRY THAT IS YOURS now")
+endif()
+
 # ---- 5. Setup's reading of the first line
 file(READ "${ROOT}/installer/code_setup.pas" setup)
 if(NOT setup MATCHES "StartsWith\\(String\\(Said\\), 'REMOVED'\\)")

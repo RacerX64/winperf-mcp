@@ -6,7 +6,10 @@
 #   2. proves each file is the one that was verified: its SHA-256 equals the one the job that
 #      made it gave. A mismatch stops everything before anything is created;
 #   3. checks that the version agrees: the setup's file name, the program's own --version
-#      (when -Exe is given), and a section "## vX.Y.Z" in the changelog that is not empty;
+#      (when -Exe is given), and a section "## vX.Y.Z" in the changelog that is not empty.
+#      For a release that is not an rc, that section may not hold the words "Not yet shown by
+#      any run": a sentence that is true while a release is tested and untrue on the day it
+#      is published (the design reviewer, 2026-12-13). An rc's notes carry it as it is;
 #   4. writes SHA256SUMS.txt from those same files and checks it against them;
 #   5. writes the release notes (below);
 #   6. creates the draft with gh, then reads it back and compares each attached file's name
@@ -119,6 +122,7 @@ function New-Draft($p) {
         if ($said -notmatch ('(^|[^0-9.])' + [regex]::Escape($version) + '($|[^0-9.])')) { throw "the program's --version says [$said], and the tag says $version" }
     }
     $section = Get-ChangelogSection $p.Changelog $version
+    if (-not $isRc -and $section -cmatch 'Not yet shown by any run') { throw "the changelog's section for v$version still holds a sentence beginning ""Not yet shown by any run"". It was true while the release was tested and would be untrue in the notes of the release itself: take it out of the changelog before the tag. Nothing was created" }
 
     # 4. SHA256SUMS.txt, from the same two files, then read back and checked
     if (-not (Test-Path $p.OutDir)) { New-Item -ItemType Directory -Path $p.OutDir -Force | Out-Null }
@@ -135,7 +139,7 @@ function New-Draft($p) {
     $n = New-Object 'System.Collections.Generic.List[string]'
     if ($isRc) { $n.Add($RcLine) } else { $n.Add($Placeholder) }
     $n.Add('')
-    $n.Add("winperf-mcp lets your AI assistant measure a Windows PC: what is using the processor, memory, disk, graphics card and network, and what Windows recorded when something went wrong. It only reads, and it sends nothing anywhere. To install, update or remove it, follow [the guide]($guide).")
+    $n.Add("winperf-mcp lets your AI assistant measure a Windows PC: what is using the processor, memory, disk, graphics card and network, and what Windows recorded when something went wrong. It only reads, and it sends nothing over the network unless you switch on its one optional test. To install, update or remove it, follow [the guide]($guide).")
     $n.Add('')
     $n.Add('## Files')
     $n.Add('')
@@ -232,6 +236,7 @@ if ($SelfTest) {
     Expect 'the notes link the guide at the tag' ($notes.Contains('https://github.com/someone/winperf-mcp/blob/v9.9.9/docs/INSTALL.md')) ''
     Expect 'the notes name both files and the checksums file' ($notes.Contains('`winperf-mcp-setup-9.9.9.exe`') -and $notes.Contains('`winperf-diagnostics-skill.zip`') -and $notes.Contains('`SHA256SUMS.txt`')) ''
     Expect 'the notes hold the section of 9.9.9, whole' ($notes.Contains("For people installing it: nothing changes for you.") -and $notes.Contains('- The second line, with `code` and a | bar.') -and $notes.Contains("It belongs to 9.9.9.`n")) ''
+    Expect 'the notes say that it only reads, and name the one optional network test' ($notes.Contains('It only reads, and it sends nothing over the network unless you switch on its one optional test.') -and -not $notes.Contains('sends nothing anywhere')) ''
     Expect 'the notes hold nothing of another version' (-not $notes.Contains('9.9.8') -and -not $notes.Contains('## v9.9.9')) ''
     Expect 'the notes have no carriage return and no byte order mark' (-not $notes.Contains("`r") -and [System.IO.File]::ReadAllBytes($d.Notes)[0] -ne 0xEF) ''
     $gotArguments = $d.Arguments -join ' | '
@@ -250,6 +255,15 @@ if ($SelfTest) {
     Expect 'an rc: marked as a pre-release, still a draft' (($d.Arguments -contains '--prerelease') -and ($d.Arguments -contains '--draft')) ''
     Expect 'an rc: the title says it is a test' (($d.Arguments -contains 'winperf-mcp 9.9.9 (v9.9.9-rc1, a test)')) ''
 
+    # an rc of a version whose section still says what no run has shown: the notes carry it
+    $rc = $base.Clone(); $rc.Tag = 'v9.9.4-rc1'; $rc.OutDir = Join-Path $dir 'out-rc-not-yet'
+    $rc.Setup = Join-Path $dir 'winperf-mcp-setup-9.9.4.exe'
+    [System.IO.File]::WriteAllBytes($rc.Setup, [System.Text.Encoding]::ASCII.GetBytes('the setup of 9.9.4'))
+    $rc.SetupSha256 = Sha256 $rc.Setup
+    $d = New-Draft $rc
+    $notes = [System.IO.File]::ReadAllText($d.Notes, [System.Text.Encoding]::UTF8)
+    Expect 'an rc: a section that says "Not yet shown by any run" is carried as it is' ($notes.Contains('**Not yet shown by any run** when this was written: the gate.')) ''
+
     # refusals: each must stop with its own reason, before the next step
     $refusals = [ordered]@{
         'a tag that is not a version'             = @{ Change = @{ Tag = 'main' }; Want = 'the tag is not vX\.Y\.Z' }
@@ -263,6 +277,7 @@ if ($SelfTest) {
         'the tag names another version'           = @{ Change = @{ Tag = 'v9.9.8' }; Want = 'the tag says winperf-mcp-setup-9\.9\.8\.exe' }
         'the changelog has no such section'       = @{ Change = @{ Tag = 'v9.9.5'; Setup = '9.9.5' }; Want = 'has no section for this version' }
         'the changelog''s section is empty'        = @{ Change = @{ Tag = 'v9.9.7'; Setup = '9.9.7' }; Want = 'section for v9\.9\.7 is empty' }
+        'a release whose section still says what no run has shown' = @{ Change = @{ Tag = 'v9.9.4'; Setup = '9.9.4' }; Want = 'section for v9\.9\.4 still holds a sentence beginning "Not yet shown by any run"' }
         'the setup is missing'                    = @{ Change = @{ Setup = (Join-Path $dir 'nothing-here.exe') }; Want = 'a file to attach is not there' }
     }
     foreach ($label in $refusals.Keys) {
@@ -279,7 +294,7 @@ if ($SelfTest) {
         $said = ''
         try { $null = New-Draft $try; $said = '(it was not refused)' } catch { $said = $_.Exception.Message }
         Expect "refused: $label" ($said -match $refusals[$label].Want) "-> $said"
-        if ($label -match 'verified|checked') { Expect "  and nothing was written for it" (-not (Test-Path (Join-Path $dir 'out-refused'))) '' }
+        if ($label -match 'verified|checked|no run has shown') { Expect "  and nothing was written for it" (-not (Test-Path (Join-Path $dir 'out-refused'))) '' }
     }
     # the last section of a file, with no heading after it
     $last = Get-ChangelogSection $sample '9.9.6'
@@ -291,7 +306,7 @@ if ($SelfTest) {
     Expect 'a checksums file in capitals, with CRLF and a file missing is refused for each' (($found -join '|') -match 'carriage return' -and ($found -join '|') -match 'not <64 lowercase' -and ($found -join '|') -match 'does not list winperf-diagnostics-skill\.zip') "-> $($found -join ' | ')"
 
     if ($script:failedCount -gt 0) { "release files self-test: $($script:failedCount) check(s) WRONG"; exit 1 }
-    'release files self-test: ok (a release, an rc, 12 refusals, the changelog''s last section, a wrong checksums file)'
+    'release files self-test: ok (a release, two rcs, 13 refusals, the changelog''s last section, a wrong checksums file)'
     exit 0
 }
 

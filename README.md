@@ -35,8 +35,11 @@ individual, so Windows shows a person's name as the publisher, not a company's. 
 each release name the publisher that Windows should show. The checksums catch a bad download;
 the name catches another signer. The signed
 installer runs where Smart App Control is on, and Smart App Control is never turned off to
-install this. If Windows warns you about the file or blocks it, stop and
-[tell us](../../issues); do not work round the warning.
+install this. Your browser may say the file "isn't commonly downloaded" (Microsoft Edge did,
+on 2026-12-14). That is about how few people have downloaded a new file, not a finding about
+it: keep the file, then check the checksum and the signer before you run it. The guide's
+section 3 has the steps. If a message says the file is unsafe, malicious or blocked, or
+Smart App Control shows any window, stop and [tell us](../../issues); do not work round it.
 
 ## Install in three steps
 
@@ -132,8 +135,8 @@ name after a label such as "User:" or "Account Name:", your PC's name after the 
 port. The other masks go by shape or position, not by words, and do not depend on the
 language. The measurements themselves are not expected to depend on it; that is untested.
 - **Graphics cards.** On NVIDIA cards: usage, memory, temperature, fan and power. On other
-  cards: basic figures only. Which ones is checked on a non-NVIDIA card at the gate; the list
-  follows.
+  cards: the adapter's name, how busy each of its engines is, and shared memory in use; no
+  temperature, fan, power or clock speeds. Seen on one Intel adapter (Arc 140V, 2026-12-14).
 - **AI apps.** The installer sets up Claude desktop and Antigravity. Any other app that can
   start a local MCP server can be set up by hand (the guide).
 - **No update check and no self-update.** The program makes no update check and contacts no

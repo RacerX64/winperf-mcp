@@ -17,7 +17,9 @@ does and what it never does.
   hour, so that the assistant can answer "what happened ten minutes ago?". It sets up Claude
   desktop and Antigravity if you tick them. Run it again to switch between the two.
 - **Check your download** against `SHA256SUMS.txt`, and the signer's name against the
-  publisher named in the release's notes.
+  publisher named in the release's notes. Your browser may say the file "isn't commonly
+  downloaded": that is about how few people have downloaded a new file, and the guide's
+  section 3 says what to do.
 - **An optional skill** for your assistant, `winperf-diagnostics-skill.zip`: which tools to
   use for which question, and what they cannot show.
 - **To update**: run the newer installer over the old one. The program never checks for
@@ -37,8 +39,9 @@ does and what it never does.
 
 ### What changed since 0.13.0
 
-Pull requests from #92 in the private repository. `schema_version` stays **7**; no tool's
-output changed shape.
+Pull requests from #92 in the private repository, and one in the public repository after the
+release candidate was tested on a second laptop (2026-12-14). `schema_version` stays **7**;
+no tool's output changed shape.
 
 **The program**
 - **`history` without the service says why and what to do** (#93), one sentence per state of
@@ -50,6 +53,12 @@ output changed shape.
   the program's); `LEFT:` should have gone and could not be removed, with Windows' error.
   Exit code 1 only for `LEFT:`. A folder kept for someone else's files used to count as a
   failure.
+- **An input sent as `null` counts as not given, in every tool** and in `--dump`. An
+  assistant often sends every input a tool has, with `null` or an empty list for the ones it
+  does not mean. `recent_events` then refused `messages_of`, as if a filter had been given
+  beside it (seen on the laptop with the release candidate). A required input sent as `null`
+  is refused as missing; `cursor` as `null` means the first page; for `logs` and `event_ids`
+  an empty list counts as not given too. The input schemas are unchanged.
 - The front-end's log counts each reason a line was dropped, and the end-to-end test prints
   the program's whole error output when it stops at a limit (#92): for two tests that have
   failed under load in CI. They are measured now, not cured.
@@ -69,6 +78,13 @@ output changed shape.
   the screens now say what its look back in time does cover.
 - **Screen 2 keeps every sentence at large text on a low screen** (#103): where the page is
   too low, both texts go into one box that scrolls. The wizard is taller.
+- **What the release candidate's session on the laptop showed was missing** (2026-12-14).
+  Screen 1 says that the program contacts nothing unless you switch on its one optional
+  network test. Screen 2 says the service reads "more of them, not all" of the programs that
+  belong to Windows itself, not "most of them". The result names the optional skill and
+  where to get it, when Claude desktop is set up. The uninstaller's first window says to
+  close the AI apps completely and why, and an entry that could not be removed says "Usually
+  the app was running: close it completely first." before its steps.
 - A test switch for the message when unpacking fails after the service was removed (#95),
   in test builds only; the claim that it shows "no window" corrected where it was written.
 
@@ -81,6 +97,9 @@ output changed shape.
   run (#106; DESIGN D25 says what that gives up and what replaces it).
 - **The skill's zip is the same bytes for the same tree** (#106), so it can be rebuilt from a
   tag and compared.
+- A release's notes say that the program "sends nothing over the network unless you switch
+  on its one optional test". They are refused while the changelog's section for the version
+  still holds a sentence about what no run has shown yet: that belongs in `docs/STATUS.md`.
 - CI's actions are pinned by commit on current versions, and the compiler's environment is
   set by the project's own script (#94). Five signing secrets, not six.
 
@@ -88,14 +107,18 @@ output changed shape.
 - A README for someone installing it (#98); the install guide (#99); SECURITY.md and issue
   forms that ask for the diagnostics file (#100). PRIVACY.md says what is and is not shown
   when two people are signed in (#103).
+- From the release candidate's session: the guide describes the browser's download warning
+  (section 3), gives the labels for adding the skill as they were seen (section 6), and says
+  that the service starts a few minutes after Windows (sections 11 and 12). The README says
+  what a graphics card that is not NVIDIA's shows. The issue chooser has one entry for a
+  security problem, GitHub's own. The skill tells the assistant that, in the first minutes
+  after Windows starts, an installed service has not started yet: ask again, do not run the
+  installer.
 
 **Found in this phase and not changed in 0.14.0** (ROADMAP): `history` covers another
 signed-in person's programs; the service decides by session, not by a program's owner; a
 silent uninstall keeps no reason for a failed administrator step; a real failure while
 unpacking has not been tested.
-
-**Not yet shown by any run** when this was written: everything a tag does in the public
-repository (docs/BUILDING.md lists it), and the gate on a second laptop.
 
 ## v0.13.0 — 2026-12-11 (Phase 13)
 

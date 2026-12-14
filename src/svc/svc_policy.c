@@ -33,8 +33,10 @@ static const route_row routes[] = {
     {"network_latency", ROUTE_FRONT_END},
 };
 
-/* Inputs that read with the user's own rights: any value but absent or false sends the call
- * to the front-end (a wrong type goes there too, to be refused by the tool). D16. */
+/* Inputs that read with the user's own rights: any value but absent, null or false sends the
+ * call to the front-end (a wrong type goes there too, to be refused by the tool). D16. Null
+ * counts as absent, as it does for the tool that reads the input (tools/args.h, Phase 14):
+ * the route and the tool must mean the same by "given". */
 typedef struct own_rights_input {
     const char *tool;
     const char *input;
@@ -59,7 +61,7 @@ svc_route svc_route_for(const char *tool, size_t tool_len, yyjson_val *args)
             for (k = 0; k < sizeof own_rights / sizeof own_rights[0]; k++) {
                 if (name_is(own_rights[k].tool, tool, tool_len)) {
                     yyjson_val *a = yyjson_obj_get(args, own_rights[k].input);
-                    if (a != NULL && !yyjson_is_false(a)) {
+                    if (a != NULL && !yyjson_is_null(a) && !yyjson_is_false(a)) {
                         return ROUTE_FRONT_END; /* true, or a wrong type the front-end will refuse */
                     }
                 }

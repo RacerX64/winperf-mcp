@@ -53,6 +53,14 @@ chore(ci): add asan job
 5. Any change to a tool's inputs or outputs is reflected in `docs/TOOLS.md`.
 6. Any change to a locked decision edits `DESIGN.md` in the same PR, with the reason.
 
+**What the changelog's section for a version may say.** That section becomes the release's
+notes, word for word, so it says what was done and seen. What no run has shown yet belongs in
+`docs/STATUS.md` and in a phase's summary, never in the current version's section of
+`CHANGELOG.md`: such a sentence is true while a release is tested and untrue on the day it is
+published. `installer\ci\draft-release.ps1` refuses to make a release's notes while the section
+holds the words "Not yet shown by any run", and every full CI run makes those notes as a dry
+run, so a pull request that leaves the words there fails.
+
 ## Issues
 
 Bugs and ideas found mid-phase go into GitHub Issues with a `phase-N` label rather

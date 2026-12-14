@@ -177,16 +177,23 @@ Updated at the end of every phase. This is the handoff note between conversation
   10-12 and the owed iCUE re-ask run after 2026-12-10 (CLIENTS.md), not a release gate.
 - **Phase 14 built, not finished** (2026-12-13): the first public release. Everything that
   can be built and tested in the private repository is merged, pull requests from #92,
-  version 0.14.0 in the tree. **No tag, no release, and the repository is still private.**
+  version 0.14.0 in the tree. (On 2026-12-13: no tag, no release, the repository private.)
   What is ahead is done by the owner at a keyboard, from `build\p14-plan.md` (in the owner's
   working folder; read by the design reviewer): the new repository from this tree as one
   commit (step 2), CI there (3), made public (4), the environment and its secrets (5),
   `v0.14.0-rc1` and the first laptop session (6), `v0.14.0` (7), the gate on the second
   laptop (8), publication (9), the signed-out download (10). The Phase 14 summary below says
   what was built, what no run has shown yet, and what the next conversation needs.
-  **Next: step 2 of that plan**, after its "Before step 2" boxes are ticked. Then Phase 15
-  (the announcement) and Phase 16 (other AI assistants; ROADMAP). The bundle for Claude
-  desktop is planned for 0.14.1.
+  **Since then (to 2026-12-14): steps 2 to 6 are done.** The public repository
+  `RacerX64/winperf-mcp` holds the tree as one commit (ebfa7a2); the private one is archived
+  as `winperf-mcp-private`. CI is green there, the environment `signing` holds the five
+  secrets, and `v0.14.0-rc1` was signed and drafted (run 49281966815). The rc was tested on
+  the second laptop (the plan's B1 to B7), and what that showed is in the pull request from
+  the branch `phase-14-rc1-results`.
+  **Next: step 6.7 of the plan** (delete the rc's draft), then `v0.14.0` (7), the gate (8),
+  publication (9), the signed-out download (10). Then Phase 15 (the announcement) and
+  Phase 16 (other AI assistants; ROADMAP). The bundle for Claude desktop is planned for
+  0.14.1.
 - **Phase 13 complete** (2026-12-11): distribution. The program's own set-up commands
   (`--register-client`, `--unregister-client`, `--list-clients`, `--diagnostics`,
   `--verify-install`, `--uninstall-user`; DESIGN D22 to D24), the service's two new defaults (the
@@ -354,8 +361,19 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - MSVC's `/analyze` warns (C6387) when a handle is compared with only one of its two "no
   handle" values: test both `NULL` and `INVALID_HANDLE_VALUE` after an open.
 - A test must not hold the text of a path the CI rule skips (`docs/` and the like):
-  `ci_paths` reads the tests. And no semicolon in a CMake script test's problem text: CMake
-  reads it as the end of a list item.
+  `ci_paths` reads the tests. A quotation counts, in a test and in a workflow step alike:
+  installer text that names a path under `docs\`, quoted to check it, failed `ci_paths`
+  (2026-12-14). In a script test the name is put together from two halves; in a workflow's
+  pattern a dot stands for the slash; each with a comment saying why. And no semicolon in a
+  CMake script test's problem text: CMake reads it as the end of a list item.
+- Before asking the owner for a build, run in the sandbox every script test the change can
+  reach, `ci_paths`' rule included, not only the tests that were written for it; and say
+  which were run and which need the owner's build folder (2026-12-14: one build lost to
+  this).
+- The words "Not yet shown by any run" may stand in this file and in a phase's summary, never
+  in the current version's section of `CHANGELOG.md`: a release's notes are made from that
+  section, `draft-release.ps1` refuses it for a release, and every full CI run makes the
+  notes as a dry run (CONTRIBUTING).
 - A check must not be able to match the text it is checking: search for a heading as a whole
   line, in its own capitals (CI run 49118302049).
 - A script that ctest runs through Windows PowerShell must not use `Get-FileHash` or another
@@ -385,7 +403,7 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - Check a timestamp's meaning against an independent clock before lining up oracle samples.
 - `cost_ms` moves in 15.6 ms ticks: a budget under one tick cannot be judged.
 
-## Phase 14 summary (to 2026-12-13; the phase ends when 0.14.0 is published)
+## Phase 14 summary (to 2026-12-14; the phase ends when 0.14.0 is published)
 
 The work was relayed between the owner and the design reviewer. Each pull request was
 merged only after the design reviewer's answer, and one that changed more than documents
@@ -395,29 +413,38 @@ pull request).
 
 | Item (starter prompt) | State |
 |---|---|
-| 1. Pages for strangers | done: README (#98), the guide (#99), SECURITY.md and issue forms (#100). Owed from the laptop: the measured table's numbers; the labels for adding the skill |
-| 2. GitHub Releases | built: the skill's zip (#104), `SHA256SUMS.txt`, notes and a dry run (#105), the draft job and the environment (#106). **Never run**: this repository pushes no tag again |
+| 1. Pages for strangers | done: README (#98), the guide (#99), SECURITY.md and issue forms (#100). The labels for adding the skill are in the guide, from the rc's session. Owed from the gate: the measured table's numbers |
+| 2. GitHub Releases | built: the skill's zip (#104), `SHA256SUMS.txt`, notes and a dry run (#105), the draft job and the environment (#106). **First run 2026-12-14**, in the public repository: `v0.14.0-rc1`, run 49281966815, green, the draft read back |
 | 3. The bundle | decided: 0.14.1 (ROADMAP; `build\p14-batch6.md`) |
 | 4. Updates | documented (the guide, section 8). Owed: a signed-to-signed update on the laptop |
 | 5. Phase 13's leftovers | done: the history message (#93), the silent exit code (#96), the actions (#94), the test switch (#95), five secrets (#106). The two tests that fail under load print their reasons (#92); not cured |
-| 6. Going public | planned, step by step; not started |
-| 7. The gate | planned; not started |
+| 6. Going public | done 2026-12-13 (the plan's steps 2 to 5): one commit, CI green, public, two rulesets, the environment `signing`, private vulnerability reporting, immutable releases |
+| 7. The gate | the rc's session on the laptop (B1 to B7) done 2026-12-14; the gate itself, on 0.14.0's own files, is ahead |
 | Added: the uninstaller's result and the screens' wording | done (#101, #102, #103) |
+| Added: what the rc's laptop session showed | the pull request from `phase-14-rc1-results`: an input sent as `null` counts as not given; four installer texts; the notes' sentence and refusal; the pages |
 
 **Tests:** 110 in release and debug, 109 under ASan (105/105/104 at the phase's first pull request). New:
 `installer_words`, `installer_results`, `uninstaller_results`, `skill_zip`, `release_files`.
 The installer job has 14 parts.
 
 **Not shown by any run, in one place:**
-- Everything a tag does since Phase 14: `docs\BUILDING.md`, "Not proven by any run in this
-  repository"; thirteen boxes at step 6 of the plan.
+- What a tag does: shown by `v0.14.0-rc1`, except three things (`docs\BUILDING.md`, "Still
+  not shown by any run").
 - On a real PC: the "Still not tested on a real PC" list of `docs\PHASE13_SUMMARY.md`, and
-  from this phase: the uninstaller's texts in a run with windows; the advice under a `LEFT:`
-  line for an entry, the record or an empty folder; the administrator step failing for
-  real; screen 2's two layouts on a real display; the skill added from the released zip;
-  Windows' administrator prompt in its three cases; a non-NVIDIA graphics adapter's fields.
-- The sentences on what each install can see rest on one PC's rehearsal until the rc's
-  laptop session (step 6.6).
+  from this phase: the advice under a `LEFT:` line for the record or an empty folder; the
+  uninstaller's two new sentences with an AI app running (the plan's B7.5); the
+  administrator step failing for real; screen 2's second layout, the box (at Text size about
+  150% the laptop kept each choice's text under it, and nothing was cut off); the result's
+  line about the skill, in each of its three cases; Windows' administrator prompt on an
+  update and when the service is removed; a signed-to-signed update.
+- Seen on the laptop with the rc (2026-12-14): the uninstaller's texts in a run with
+  windows; a `LEFT:` line for an entry, with Claude desktop running; the skill added from
+  the released zip; Windows' prompt on a first install with the service; an Intel
+  adapter's fields; that Inno Setup calls the exit-code function in a run with windows.
+- The sentences on what each install can see were read against the rc's comparison of the
+  two installs on the laptop ("more of them, not all"). The table's numbers are the gate's.
+- In no CI run: the Pascal's two new branches for the skill's line (set up before; moved
+  now), and an entry left because an app is running.
 
 **Found and recorded, not changed in 0.14.0** (ROADMAP): `history` covers another signed-in
 person's programs (first candidate after the release); the service decides by session, not
@@ -431,15 +458,16 @@ The issue for the two tests that fail under load, if not yet filed
 `spinner_e2e` and two readings near the 30% line on 2026-12-13; a third retry within seven
 days, or one in a tag's run, goes to the design reviewer).
 
-**For the next conversation:** the work moves to a new folder at step 2
-(`D:\download\winperf-mcp`), which has to be connected to the chat; the old folder keeps its
-history and its `build\`. **The skill was re-read by the design reviewer
+**For the next conversation:** the work is in the new folder since step 2
+(`D:\download\winperf-mcp`, the public repository's clone). Both folders have to be connected
+to the chat: the old one keeps its history and its `build\`, where the plan, the logs and
+the laptop's notes are. **The skill was re-read by the design reviewer
 against this phase's changes and changed in the wrap-up pull request (#107)**, in three
 places: the installer's choice by its exact label, and what to do when `history` fails
 anyway; Windows' own programs, more with the service, not all; and a rule for a PC shared
-by several people. **Untested until the laptop:** that rule for a shared PC, and the
-skill's Phase 13 change (the plan's B5.3 checks the second; one person uses the laptop, so
-the first stays untested there too).
+by several people. **The skill's Phase 13 change was seen on the laptop with the rc** (the
+plan's B5.3: a question without the word winperf called the tools first, and not
+`history`). The rule for a shared PC stays untested: one person uses the laptop.
 
 ## Phase 13 summary
 

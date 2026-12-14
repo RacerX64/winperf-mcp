@@ -440,6 +440,21 @@ static void test_services_overview(void)
     call_tool(&x, &tool_services_overview, "{\"filter\":\"third_party\"}");
     CHECK(x.st == WP_OK && x.call.is_error && strstr(x.call.error_text, "filter") != NULL);
     done(&x);
+
+    /* a wrong type for the input that routes to the front-end (svc_policy.c): refused there;
+     * given as null it is not given (Phase 14), so no arguments, as without the key */
+    call_tool(&x, &tool_services_overview, "{\"include_arguments\":\"yes\"}");
+    CHECK(x.st == WP_OK && x.call.is_error &&
+          strstr(x.call.error_text, "invalid input include_arguments: must be true or false (got a string)") != NULL);
+    done(&x);
+    fake_reset();
+    setup_snaps();
+    setup_services();
+    call_tool(&x, &tool_services_overview, "{\"filter\":\"all\",\"include_arguments\":null}");
+    CHECK(ok_result(&x) && num(get(data(&x), "matched_count")) == 4.0);
+    s = at(get(data(&x), "services"), 2);
+    CHECK(is_str(get(s, "name"), "AppSvc") && !is_str(get(s, "arguments"), "--password=hunter2"));
+    done(&x);
 }
 
 /* ---- wmi_activity --------------------------------------------------------------------- */

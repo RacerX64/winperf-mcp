@@ -2,9 +2,6 @@
 # the kind of install and the diagnostics file usually cannot be answered.
 blank_issues_enabled: false
 contact_links:
-  - name: A security problem
-    url: https://github.com/RacerX64/winperf-mcp/security/advisories/new
-    about: Do not open an issue. Report it privately here. SECURITY.md says what counts and what to include.
   - name: Installing, updating or removing
     url: https://github.com/RacerX64/winperf-mcp/blob/main/docs/INSTALL.md
     about: The guide. Its last section is for when something is not as described.

@@ -73,6 +73,18 @@ wp_status arg_check_keys(arg_reader *r, const char *const *keys, size_t key_coun
     return WP_OK;
 }
 
+yyjson_val *arg_given(yyjson_val *args, const char *name)
+{
+    yyjson_val *v = json_get(args, name);
+    return (v != NULL && yyjson_is_null(v)) ? NULL : v;
+}
+
+bool arg_list_given(yyjson_val *args, const char *name)
+{
+    yyjson_val *v = arg_given(args, name);
+    return v != NULL && !(yyjson_is_arr(v) && yyjson_arr_size(v) == 0);
+}
+
 /* {"input": name, "requested": <the value as sent>, "used": used}. */
 static wp_status note_clamped(arg_reader *r, const char *name, yyjson_val *requested, uint32_t used)
 {
@@ -113,7 +125,7 @@ static wp_status read_uint(arg_reader *r, yyjson_val *v, const char *name, uint3
 wp_status arg_uint(arg_reader *r, const char *name, uint32_t def, uint32_t min, uint32_t max,
                    uint32_t *out)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     *out = def;
     if (v == NULL) {
         return WP_OK;
@@ -123,7 +135,7 @@ wp_status arg_uint(arg_reader *r, const char *name, uint32_t def, uint32_t min, 
 
 wp_status arg_uint_required(arg_reader *r, const char *name, uint32_t min, uint32_t max, uint32_t *out)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     char what[64];
     *out = min;
     if (v == NULL) {
@@ -150,7 +162,7 @@ wp_status arg_uint_required(arg_reader *r, const char *name, uint32_t min, uint3
 
 wp_status arg_bool(arg_reader *r, const char *name, bool def, bool *out)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     *out = def;
     if (v == NULL) {
         return WP_OK;
@@ -165,7 +177,7 @@ wp_status arg_bool(arg_reader *r, const char *name, bool def, bool *out)
 wp_status arg_choice(arg_reader *r, const char *name, const char *const *allowed, size_t count,
                      size_t def, size_t *out)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     char list[160];
     size_t i, used = 0;
 
@@ -197,7 +209,7 @@ wp_status arg_choice(arg_reader *r, const char *name, const char *const *allowed
 wp_status arg_string_list(arg_reader *r, const char *name, size_t min_items, size_t max_items,
                           const char **items, size_t *lens, size_t *count)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     yyjson_val *item;
     size_t i, max, k, n = 0;
     char what[96];
@@ -208,6 +220,9 @@ wp_status arg_string_list(arg_reader *r, const char *name, size_t min_items, siz
     }
     if (!yyjson_is_arr(v)) {
         return fail(r, name, "must be an array of strings", v);
+    }
+    if (min_items > 0 && yyjson_arr_size(v) == 0) {
+        return WP_OK; /* not given (args.h) */
     }
     if (yyjson_arr_size(v) < min_items || yyjson_arr_size(v) > max_items) {
         (void)snprintf(what, sizeof what, "must have %u to %u items", (unsigned)min_items, (unsigned)max_items);
@@ -233,13 +248,14 @@ wp_status arg_string_list(arg_reader *r, const char *name, size_t min_items, siz
 wp_status arg_uint_list(arg_reader *r, const char *name, size_t min_items, size_t max_items, uint32_t min,
                         uint32_t max, uint32_t *out, size_t *count)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     yyjson_val *item;
     size_t i, imax, k, n = 0;
     char what[96];
     *count = 0;
     if (v == NULL) return WP_OK;
     if (!yyjson_is_arr(v)) return fail(r, name, "must be an array of whole numbers", v);
+    if (min_items > 0 && yyjson_arr_size(v) == 0) return WP_OK; /* not given (args.h) */
     if (yyjson_arr_size(v) < min_items || yyjson_arr_size(v) > max_items) {
         (void)snprintf(what, sizeof what, "must have %u to %u items", (unsigned)min_items, (unsigned)max_items);
         return fail(r, name, what, NULL);
@@ -260,7 +276,7 @@ wp_status arg_uint_list(arg_reader *r, const char *name, size_t min_items, size_
 
 wp_status arg_string(arg_reader *r, const char *name, size_t max_bytes, const char **out, size_t *len)
 {
-    yyjson_val *v = json_get(r->args, name);
+    yyjson_val *v = arg_given(r->args, name);
     char what[64];
 
     *out = NULL;

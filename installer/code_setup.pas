@@ -352,7 +352,7 @@ begin
   PageWelcome := CreateCustomPage(wpWelcome, 'winperf-mcp {#AppVer}', 'What this is, and what the installer does');
   AddMemo(PageWelcome, 0, PageWelcome.SurfaceHeight,
     'A program your AI assistant can start to measure this PC: what is using the processor, memory, disk, graphics card and network, what starts with Windows, and what Windows recorded when something went wrong. It only reads. It changes no setting and stops no program.' + NL + NL +
-    'This installer downloads nothing and contacts no server, now or later. There is no update check and nothing is reported to anyone. The program is the same.' + NL + NL +
+    'This installer downloads nothing and contacts no server, now or later. There is no update check and nothing is reported to anyone. The program is the same: it contacts nothing unless you switch on its one optional network test.' + NL + NL +
     'Before anything is changed you will see the complete list of changes, each with its undo.' + NL + NL +
 #ifdef Signed
     'Publisher: RacerX64 (github.com/RacerX64/winperf-mcp). This release is signed. The author signs as an individual, so Windows shows the author''s own name as the verified publisher, not "RacerX64".');
@@ -379,7 +379,7 @@ begin
   RadioService.Width := PageChoice.SurfaceWidth;
   RadioService.Caption := 'With the background service - Windows asks for an administrator once';
   RadioService.Font.Style := [fsBold];
-  T2 := 'Everything above, and a small service that runs all the time. It keeps the last hour of measurements in memory, so the assistant can answer "what happened ten minutes ago?", and it can read more about programs that belong to Windows itself: most of them, not all. Windows protects some of its own even from the service. Of another person''s programs, when two people are signed in, it opens none. Its look back in time covers them like every program: their names and how busy they were, and, if you tick the recording option, when each started and stopped.' + NL +
+  T2 := 'Everything above, and a small service that runs all the time. It keeps the last hour of measurements in memory, so the assistant can answer "what happened ten minutes ago?", and it can read more about programs that belong to Windows itself: more of them, not all. Windows protects some of its own even from the service. Of another person''s programs, when two people are signed in, it opens none. Its look back in time covers them like every program: their names and how busy they were, and, if you tick the recording option, when each started and stopped.' + NL +
     'Adds to this PC: the same, except that the program itself goes to Program Files; and one Windows service that starts with Windows, and a log folder. The service sends nothing over the network, no firewall opening is added, and it takes orders only from your account.';
   N2 := AddNote(PageChoice, ScaleX(18), RadioService.Top + RadioService.Height + ScaleY(2), T2);
   { Each choice has its text under it, when the page is high enough for both. With large text
@@ -744,6 +744,15 @@ begin
   for C := 0 to 1 do
     if Clients[C].Asked and Has(Clients[C].Outcome, 'Start the app again') then
       S := S + '- Close ' + Clients[C].Shown + ' completely and start it again. Then ask it: "Use winperf to show what is using my PC right now."' + NL;
+  { the skill is added in Claude by the person, never by Setup: it is named when Claude desktop
+    is set up at the end of this run (registered or moved now, or set up before) and the run
+    finished. The address is text; Setup contacts nothing. }
+  if not StartsWith(Title, 'NOT FINISHED') and
+     ((Clients[0].Kind = CK_DONE) or
+      (Clients[0].Asked and (ElevatedState <> 2) and
+       (Has(Clients[0].Outcome, ': registered.') or Has(Clients[0].Outcome, 'now starts the installed copy') or
+        Has(Clients[0].Outcome, 'already registered by this program')))) then
+    S := S + '- Optional, for better answers in Claude: add the skill, if you have not yet. It is the file winperf-diagnostics-skill.zip on the release''s page (github.com/RacerX64/winperf-mcp/releases). This installer does not add it; the guide says how (docs/INSTALL.md, section 6).' + NL;
   S := S + NL + 'FOR LATER' + NL +
        '- The program: ' + Installed + NL +
        '- To remove it: Windows Settings, Apps, Installed apps, winperf-mcp, Uninstall.' + NL +

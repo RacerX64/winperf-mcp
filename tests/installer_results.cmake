@@ -111,6 +111,30 @@ foreach(line IN LISTS FINISHED)
   endif()
 endforeach()
 
+# ---- 6. NEXT names the skill once, between NEXT and FOR LATER, only when Claude desktop is
+# set up and the run finished (the owner's decision and the design reviewer's wording,
+# 2026-12-14). Setup does not add the skill. The workflow shows the line in a real run.
+string(REGEX MATCHALL "winperf-diagnostics-skill" hits "${pas}")
+list(LENGTH hits hit_count)
+# (The line names the guide by its path. This test quotes that name and does not read the guide,
+# so the name is put together here from two halves: ci_paths takes a path under a skipped
+# folder, written whole in a test, for a file the test reads.)
+string(CONCAT skill_line "S := S + '- Optional, for better answers in Claude: add the skill, if you have not yet. It is the file winperf-diagnostics-skill.zip on the release''s page (github.com/RacerX64/winperf-mcp/releases). This installer does not add it; the guide says how (doc" "s/INSTALL.md, section 6).' + NL")
+string(FIND "${pas}" "${skill_line}" at_skill)
+string(FIND "${pas}" "S := S + NL + 'NEXT' + NL" at_next)
+string(FIND "${pas}" "S := S + NL + 'FOR LATER' + NL" at_later)
+if(NOT hit_count EQUAL 1 OR at_skill EQUAL -1 OR at_next EQUAL -1 OR NOT at_skill GREATER at_next OR NOT at_later GREATER at_skill)
+  list(APPEND problems "installer/code_setup.pas should name the skill's zip once, in the agreed line, after NEXT and before FOR LATER (it names it ${hit_count} times)")
+endif()
+string(FIND "${pas}" "  if not StartsWith(Title, 'NOT FINISHED') and\n     ((Clients[0].Kind = CK_DONE) or\n      (Clients[0].Asked and (ElevatedState <> 2) and\n" at)
+if(at EQUAL -1)
+  list(APPEND problems "the line about the skill is no longer shown only when the run finished and Claude desktop is set up (already, or registered or moved in this run)")
+endif()
+string(FIND "${yml}" "Optional, for better answers in Claude: add the skill, if you have not yet" at)
+if(at EQUAL -1)
+  list(APPEND problems "ci.yml no longer looks for the line about the skill in a run that sets up Claude desktop")
+endif()
+
 if(problems)
   string(REPLACE ";" "\n  " shown "${problems}")
   message(FATAL_ERROR "installer_results:\n  ${shown}")

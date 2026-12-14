@@ -347,7 +347,6 @@ static void test_refused_inputs(void)
         {"{\"include_command_line\":true}", "unknown input \"include_command_line\""},
         {"{\"window_seconds\":\"3\"}", "must be a whole number (got a string)"},
         {"{\"top_n\":2.5}", "must be a whole number"},
-        {"{\"window_seconds\":null}", "(got null)"},
     };
     size_t i;
     for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {

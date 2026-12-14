@@ -37,7 +37,12 @@ static void test_routes(void)
     CHECK(route("services_overview", "{\"include_arguments\":false}") == ROUTE_SERVICE);
     CHECK(route("services_overview", "{\"include_arguments\":true}") == ROUTE_FRONT_END);
     CHECK(route("services_overview", "{\"include_arguments\":1}") == ROUTE_FRONT_END);   /* wrong type: front-end refuses */
-    CHECK(route("services_overview", "{\"include_arguments\":null}") == ROUTE_FRONT_END);
+    /* null counts as not given, for the route as for the tool that reads the input (Phase 14):
+     * such a call is the call without the key, so it goes where that call goes */
+    CHECK(route("services_overview", "{\"include_arguments\":null}") == ROUTE_SERVICE);
+    CHECK(route("services_overview", "{\"include_arguments\":\"yes\"}") == ROUTE_FRONT_END); /* a wrong type: still */
+    CHECK(route("process_detail", "{\"pid\":4,\"include_command_line\":null}") == ROUTE_SERVICE);
+    CHECK(svc_service_may_run("process_detail", 14, args("{\"pid\":4,\"include_command_line\":null}")));
     /* process_detail: command lines only with the user's own rights (Phase 9, batch 1 B) */
     CHECK(route("process_detail", "{\"pid\":4,\"include_command_line\":false}") == ROUTE_SERVICE);
     CHECK(route("process_detail", "{\"pid\":4,\"include_command_line\":true}") == ROUTE_FRONT_END);

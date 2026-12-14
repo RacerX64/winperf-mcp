@@ -198,8 +198,10 @@ function LeftAdvice(const Line: String): String;
 var
   AppName: String;
 begin
+  { an entry: the program refuses to touch the file of an app that is running, and that is
+    nearly always why an entry is left. Said only here: a kept entry gets the steps without it }
   if StartsWith(Line, 'LEFT: the entry in ') then
-    Result := EntrySteps(Line, AppName)
+    Result := 'Usually the app was running: close it completely first.' + NL + EntrySteps(Line, AppName)
   else if StartsWith(Line, 'LEFT: this program''s record of registrations') then
     Result := 'No AI app was changed. If an AI app still has an entry named winperf, remove it there (Claude desktop: "Remove server"; Antigravity: Delete in its list of MCP servers). Then delete the folder ' + DataDir + ' yourself.' + NL
   else if StartsWith(Line, 'LEFT: this program''s record could not be removed') then
@@ -255,7 +257,7 @@ begin
   HadService := ServiceInstalled and FileExists(ServiceExe);
   if HadService then Installed := ServiceExe else Installed := UserExe;
 
-  S := 'Close your AI apps first: a running app rewrites its own settings file.' + NL + NL +
+  S := 'Close your AI apps completely first, also from the icons near the clock. A running app rewrites its own settings file, so its entry cannot be removed.' + NL + NL +
        'AS YOU (' + Who + '):' + NL +
        '1. Remove the entry named winperf from each AI app where this program added it, with any options you added to it, and the backups it made. An entry whose command you pointed at something else is kept; you will be shown how to remove it.' + NL +
        '2. Remove this program''s record of those entries and its log (' + DataDir + ').' + NL;

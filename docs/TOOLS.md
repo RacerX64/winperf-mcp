@@ -221,6 +221,18 @@ All tools carry the annotations `readOnlyHint: true`, `destructiveHint: false`,
   **Exception: identifiers** (`process_detail`'s `pid`) are never clamped; out of range is a
   tool error (`invalid input pid: must be 0 to 4294967295 (got -1)`), because a nearby
   value names a different process (decided 2026-11-27).
+- **An input sent as `null` counts as not given** (Phase 14, the design reviewer, 2026-12-14),
+  in every tool and in `--dump`: an optional input takes its default, exactly as if its key
+  were absent, and a required one is refused as missing (`invalid input pid: is required`).
+  `cursor` as `null` means no cursor, the first page. Where a list needs at least one item
+  (`recent_events`' `logs` and `event_ids`), an empty list counts as not given too;
+  `providers`, which may be empty, is unchanged. The key must still be a known one: an unknown
+  key is refused whatever its value. Before 0.14.0 a `null` was a wrong type and the call was
+  refused; some clients send `null`, or an empty list, for every input they leave out (seen
+  with Claude desktop on 2026-12-14: three `recent_events` calls with `messages_of` refused
+  in one answer). This is not clamping, so the rule for identifiers stands. It changes what
+  the server accepts, not what it returns: `schema_version` stays 7, and the input schemas
+  are unchanged (they still give each input's one type).
 - Rates are rounded the same way in every tool: `cpu_pct_total` to 3 decimals,
   `cpu_pct_of_one_core` and `hottest_thread_pct` to 2, `ctx_switches_per_s` to 1, bytes
   per second to whole numbers.

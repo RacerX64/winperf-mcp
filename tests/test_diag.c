@@ -138,7 +138,7 @@ static size_t planted_file(size_t cap)
         "2026-12-08T10:00:06.000Z 4242 INFO  error reply code=-32602 method=tools/call: Unknown tool: " SECRET "\n"
         "2026-12-08T10:00:07.000Z 4242 DEBUG request method=" SECRET " era=" SECRET " era=legacy\n"
         "2026-12-08T10:00:08.000Z 4242 DEBUG ignoring notification notifications/" SECRET "\n"
-        /* 0.14.1: the debug line with a call's lists written out is left out whole */
+        /* 0.14.1: the debug line with a call's lists written out: shown, the caller's text dropped */
         "2026-12-08T10:00:08.500Z 4242 DEBUG call arguments of recent_events: providers=[\"" SECRET "\"]\n"
         /* not a message this program writes, and a line with no level: not shown */
         "2026-12-08T10:00:09.000Z 4242 INFO  something new that names " PROGRAM " and " SECRET "\n"
@@ -237,9 +237,9 @@ static void nothing_personal(void)
     CHECK(strstr(BUF, "DEBUG ignoring notification (caller's text left out)\n") != NULL);
     CHECK(strstr(BUF, "WARN  service: absent; calls run in this process\n") != NULL);
     CHECK(strstr(BUF, "something new") == NULL && strstr(BUF, "without a time") == NULL);
-    CHECK(strstr(BUF, "(10 line(s) shown. Left out: 0 older line(s); 0 earlier line(s) of a kind shown only twice; "
-                      "1 line(s) that name a program; 2 line(s) of no listed kind)") != NULL);
-    CHECK(strstr(BUF, "call arguments of") == NULL); /* 0.14.1: counted with the lines left out */
+    CHECK(strstr(BUF, "(11 line(s) shown. Left out: 0 older line(s); 0 earlier line(s) of a kind shown only twice; "
+                      "0 line(s) that name a program; 2 line(s) of no listed kind)") != NULL);
+    CHECK(strstr(BUF, "DEBUG call arguments of recent_events: (caller's text left out)\n") != NULL); /* 0.14.1 */
     CHECK(strstr(BUF, "ial line that started") == NULL); /* the tail's partial first line */
     CHECK(strstr(BUF, "pipe: call 7 process_detail (caller's text left out) on connection 3: 12 ms\n") != NULL);
     CHECK(strstr(BUF, "process events: disabled (ProcessEvents is not 1)") != NULL); /* names no program: shown */

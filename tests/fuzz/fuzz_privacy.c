@@ -17,12 +17,11 @@
  *   - the log and terminal paths (Phase 12a item 5): args_echo (a logged input or client name:
  *     mask, clean, cut at 64 bytes, mask) and svc_mask_line (an installer line) are idempotent and
  *     leave nothing in a name position;
- *   - the debug log line's lists (0.14.1, args_describe_lists): an item is args_echo's text, the
- *     whole masked once more, and nothing is left in a name position.
+ *   - the two log lines as written (0.14.1: args_describe, and at debug args_describe_lists): the
+ *     finished line leaves nothing in a name position and is unchanged by masking it again.
  * Seeds: the shapes of the owner's survey (with invented names and documentation addresses) and
  * the unit tests.
  */
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -107,24 +106,31 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (strcmp(line, again) != 0 || ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
     }
     {
-        /* 0.14.1: the same text as an item of a list, in the debug log line (args_describe_lists):
-         * it is what args_echo gives, between quotes, masked once more as a whole (the closing quote
-         * after "FAKEPC\\" makes a name position), and nothing is left in a name position */
-        static char item[ARGS_ECHO_TEST + 1], full[ARGS_ECHO_TEST + 16], want[ARGS_ECHO_TEST + 16];
+        /* 0.14.1: the same text as a value and as an item of a list, in the two log lines as they
+         * are written (args_describe and, at debug, args_describe_lists). Checked on the finished
+         * line, not on the piece: the closing quote after "FAKEPC\\" makes a name position that
+         * the piece alone does not have. Nothing is left in a name position, and masking the line
+         * again changes nothing. */
+        static char line[256], lists[256], again[256];
         yyjson_mut_doc *md = yyjson_mut_doc_new(NULL);
         yyjson_mut_val *root = yyjson_mut_obj(md), *list = yyjson_mut_arr(md);
         yyjson_doc *d = NULL;
         if (md != NULL && root != NULL && list != NULL &&
+            yyjson_mut_obj_add_strncpy(md, root, "s", (const char *)data, size) &&
             yyjson_mut_arr_add_strncpy(md, list, (const char *)data, size) &&
             yyjson_mut_obj_add_val(md, root, "x", list)) {
             d = yyjson_mut_val_imut_copy(root, NULL);
         }
         if (d != NULL) {
-            args_echo(item, sizeof item, (const char *)data, size, ARGS_ECHO_TEST, &NAMES);
-            (void)snprintf(want, sizeof want, " x=[\"%s\"]", item);
-            want[ev_mask_text(want, strlen(want), &NAMES, NULL)] = '\0'; /* the whole, once more */
-            args_describe_lists(yyjson_doc_get_root(d), full, sizeof full, &NAMES);
-            if (strcmp(full, want) != 0 || ev_count_pc_names(full, strlen(full), &NAMES) != 0u) abort();
+            args_describe(yyjson_doc_get_root(d), line, sizeof line, &NAMES);
+            args_describe_lists(yyjson_doc_get_root(d), lists, sizeof lists, &NAMES);
+            if (ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
+            if (ev_count_pc_names(lists, strlen(lists), &NAMES) != 0u) abort();
+            memcpy(again, line, strlen(line) + 1u);
+            if (ev_mask_text(again, strlen(again), &NAMES, NULL) != strlen(line) || strcmp(again, line) != 0) abort();
+            memcpy(again, lists, strlen(lists) + 1u);
+            if (ev_mask_text(again, strlen(again), &NAMES, NULL) != strlen(lists) || strcmp(again, lists) != 0) abort();
+            if (strncmp(line, " s=\"", 4) != 0 || strncmp(lists, " x=[\"", 5) != 0) abort(); /* both were written */
         }
         yyjson_doc_free(d);
         yyjson_mut_doc_free(md);

@@ -20,6 +20,10 @@
  * cursor to continue (cursor in, next_cursor out). The cursor is caller text, parsed strictly
  * into numbers before anything uses it.
  *
+ * 0.14.1: with messages_of, logs is accepted when it is the default or holds messages_of's own log
+ * (a client on the test laptop sent every input's default with every call, 2026-12-14, and 0.14.0
+ * refused); a contradicting logs, providers and event_ids are still refused.
+ *
  * Pure: Windows is reached only through ctx->ops->events_read, so tests/test_recent_events.c
  * runs this file against hand-made events.
  */
@@ -89,11 +93,10 @@ static wp_status read_messages_of(arg_reader *r, events_input *in)
         (void)snprintf(r->error, sizeof r->error, "invalid input messages_of: must be an object with log, provider and event_id");
         return WP_ERR_INVALID;
     }
-    if (arg_list_given(r->args, "logs") || arg_list_given(r->args, "providers") ||
-        arg_list_given(r->args, "event_ids")) { /* given: not null, not an empty list (args.h) */
+    if (arg_list_given(r->args, "providers") || arg_list_given(r->args, "event_ids")) { /* given: args.h */
         (void)snprintf(r->error, sizeof r->error,
-                       "invalid input messages_of: it names its own log, provider and event_id; do not give logs, "
-                       "providers or event_ids with it");
+                       "invalid input messages_of: it names its own provider and event_id; do not give providers "
+                       "or event_ids with it");
         return WP_ERR_INVALID;
     }
     sub = *r;
@@ -113,6 +116,9 @@ static wp_status read_messages_of(arg_reader *r, events_input *in)
                        "of 1-127 letters, digits, spaces or . _ - /");
         return WP_ERR_INVALID;
     }
+    /* 0.14.1: logs beside messages_of is accepted when it contradicts nothing (a client may send
+     * every input's default with every call): recent_events_msgs.c */
+    if ((st = re_logs_beside_messages_of(r, k)) != WP_OK) return st;
     in->logs[k] = true;
     in->messages_log = k;
     in->provider_count = 1;
@@ -146,9 +152,7 @@ static wp_status read_cursor(arg_reader *r, events_input *in)
 /* WP_ERR_INVALID with r->error set, WP_ERR_NOMEM, or WP_OK. */
 static wp_status read_input(arg_reader *r, events_input *in)
 {
-    const char *logs[EV_LOG_COUNT];
-    size_t log_lens[EV_LOG_COUNT];
-    size_t log_count = 0, sev = 2, i, k;
+    size_t log_count = 0, sev = 2, i;
     wp_status st;
 
     memset(in, 0, sizeof *in);
@@ -171,26 +175,12 @@ static wp_status read_input(arg_reader *r, events_input *in)
     }
     in->severity = (ev_severity)(sev + 1u); /* "critical" is index 0, EV_CRITICAL is 1 */
     if (in->messages_of) return WP_OK;
-    if ((st = arg_string_list(r, "logs", 1, EV_LOG_COUNT, logs, log_lens, &log_count)) != WP_OK ||
+    if ((st = re_read_logs(r, in->logs, &log_count)) != WP_OK ||
         (st = arg_string_list(r, "providers", 0, EV_MAX_PROVIDER_FILTERS, in->providers,
                               in->provider_lens, &in->provider_count)) != WP_OK) {
         return st;
     }
-
-    if (log_count == 0) {
-        in->logs[EV_LOG_SYSTEM] = true;
-        in->logs[EV_LOG_APPLICATION] = true;
-    }
-    for (i = 0; i < log_count; i++) {
-        k = log_index(logs[i], log_lens[i]);
-        if (k < EV_LOG_COUNT) in->logs[k] = true;
-        if (k == EV_LOG_COUNT) {
-            (void)snprintf(r->error, sizeof r->error,
-                           "invalid input logs: items must be System, Application or Setup "
-                           "(the Security log is not readable through this tool)");
-            return WP_ERR_INVALID;
-        }
-    }
+    if (log_count == 0) re_default_logs(in->logs); /* the schema's default: System and Application */
     for (i = 0; i < in->provider_count; i++) {
         if (!ev_provider_name_ok(in->providers[i], in->provider_lens[i])) {
             (void)snprintf(r->error, sizeof r->error,

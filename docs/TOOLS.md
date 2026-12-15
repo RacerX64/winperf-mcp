@@ -1150,7 +1150,7 @@ loaded. The Security log is not readable through this tool. `window_ms_actual` i
   |---|---|---|
   | `minutes_back` | 30 | 1–1440; **1–43200 (30 days) with `event_ids` or `messages_of`**; past it, clamped and in `clamped[]` |
   | `event_ids` | none | 1–8 numbers 0–65535, no repeats (identifiers: never clamped) |
-  | `messages_of` | none | `{"log", "provider", "event_id"}`, all three; not with `logs`, `providers` or `event_ids` (tool error) |
+  | `messages_of` | none | `{"log", "provider", "event_id"}`, all three; not with `providers` or `event_ids` (tool error); `logs` is not needed with it (since 0.14.1, below) |
   | `max_messages` | 5 | 1–30, with `messages_of`; **1–50 since Phase 12** (rows of a page) |
 
   - **`event_ids`** go into Windows' query, built from numbers only like the level and age
@@ -1169,11 +1169,28 @@ loaded. The Security log is not readable through this tool. `window_ms_actual` i
     messages of quote marks, each written twice): 5 messages, 10 867 characters
     (`test_recent_events`). Without `messages_of` the three keys are null. `severity` still
     applies: informational events need `severity: info`.
-    **Known limit in 0.14.0:** a client that sends every input's default, as Claude desktop's
-    chat does, sends `logs` with `messages_of`, and the call is refused with the sentence
-    above ("do not give logs, providers or event_ids with it"). Seen three times on
-    2026-12-14. A query with `event_ids` gives that group with its count and newest message;
-    it does not list each message. The fix is planned for 0.14.1.
+    **`logs` beside `messages_of` (since 0.14.1; form C, the design reviewer, 2026-12-15).**
+    `logs` is not needed with `messages_of`. If it is given, the call is answered when `logs`
+    includes the group's log, or when it is the schema's default (System and Application, in
+    either order). Only the group's own log is read either way. Any other `logs` is refused
+    ("invalid input logs: with messages_of, logs must include messages_of's log or be left
+    out"). `providers` and `event_ids` beside `messages_of` are refused as before ("invalid
+    input messages_of: it names its own provider and event_id; do not give providers or
+    event_ids with it"). A `logs` that is wrong by itself (a name that is not a log, a repeat,
+    not a list) is refused as it is without `messages_of`.
+    Why: a client may send every input's default with every call. Seen on the test laptop on
+    2026-12-14 (Claude desktop 19.9903.1 from Claude's own installer): the app's window showed
+    a call with three inputs, and the program's log line for it had seven, the four added ones
+    in the order of the input schema and, where their values show, at the schema's defaults.
+    0.14.0 refused `messages_of` beside any `logs`, so those calls failed, three of three. That
+    `logs` held its default is inferred: the log line writes a list as `[..]`. The same
+    version of Claude desktop from the Microsoft Store, on the owner's PC, sent no defaults
+    (2026-12-15).
+    One case cannot be told from a filled-in default and is answered: the default beside a
+    `messages_of` for a Setup group. The answer is still exactly the group named.
+    `schema_version` stays 7: this changes what the server accepts, not what it returns. The
+    input schema keeps `logs`' default; only `messages_of`'s description changed. The test
+    `all_defaults` sends every input's default to every tool, and the laptop's shape to this one.
   - **Since Phase 12 item 1, pages of folded rows** (below): the list above is one page, and its
     rows can hold several events each.
   - **`log_reach`** on every answer: per log read, `oldest_utc`, the oldest event it holds; null

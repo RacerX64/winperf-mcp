@@ -366,8 +366,8 @@ static void test_null_and_empty_lists(void)
      * messages_of that is null */
     {
         static const struct { const char *args; const char *says; } bad[] = {
-            {"{" M_OF ",\"logs\":\"System\"}", "do not give logs, providers or event_ids with it"},
-            {"{" M_OF ",\"event_ids\":0}", "do not give logs, providers or event_ids with it"},
+            {"{" M_OF ",\"logs\":\"System\"}", "invalid input logs: must be an array"}, /* 0.14.1: a wrong type is its own error */
+            {"{" M_OF ",\"event_ids\":0}", "do not give providers or event_ids with it"},
             {"{" M_OF ",\"log\":null}", "unknown input \"log\""},
             {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":null}}",
              "messages_of: invalid input event_id: is required"},
@@ -430,12 +430,13 @@ static void test_event_ids_and_lookback(void)
             {"{\"event_ids\":[-1]}", "items must be whole numbers from 0 to 65535"},
             {"{\"event_ids\":[19,19]}", "must not repeat"},
             {"{\"event_ids\":\"19\"}", "must be an array of whole numbers"},
-            {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":153},\"logs\":[\"System\"]}",
-             "do not give logs, providers or event_ids with it"},
+            /* 0.14.1 (form C): logs that does not hold messages_of's log and is not the default */
+            {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":153},\"logs\":[\"Setup\"]}",
+             "invalid input logs: with messages_of, logs must include messages_of's log or be left out"},
             {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":153},\"providers\":[\"disk\"]}",
-             "do not give logs, providers or event_ids with it"},
+             "invalid input messages_of: it names its own provider and event_id; do not give providers or event_ids with it"},
             {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\",\"event_id\":153},\"event_ids\":[153]}",
-             "do not give logs, providers or event_ids with it"},
+             "invalid input messages_of: it names its own provider and event_id; do not give providers or event_ids with it"},
             {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"disk\"}}", "messages_of: invalid input event_id: is required"},
             {"{\"messages_of\":{\"log\":\"Security\",\"provider\":\"disk\",\"event_id\":1}}", "log must be System"},
             {"{\"messages_of\":{\"log\":\"System\",\"provider\":\"x' or '1'='1\",\"event_id\":1}}", "log must be System"},

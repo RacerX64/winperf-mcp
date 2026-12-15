@@ -530,6 +530,12 @@ add_executable(test_recent_events_rare tests/test_recent_events_rare.c tests/sup
 target_include_directories(test_recent_events_rare PRIVATE tests)
 target_link_libraries(test_recent_events_rare PRIVATE wp_mcp wp_platform_fake)
 add_test(NAME recent_events_rare COMMAND test_recent_events_rare)
+# 0.14.1: a client that sends every input's default with every call. Every tool, from its own
+# input schema; recent_events' messages_of beside logs; the schema's default of logs is the code's.
+add_executable(test_all_defaults tests/test_all_defaults.c tests/support/collector_ops_fake.c)
+target_include_directories(test_all_defaults PRIVATE tests)
+target_link_libraries(test_all_defaults PRIVATE wp_mcp wp_platform_fake)
+add_test(NAME all_defaults COMMAND test_all_defaults)
 
 # Phase 12 item 2: system_snapshot's power-on fields, kept between calls (tools/power_cache.c).
 add_executable(test_power_cache tests/test_power_cache.c tests/support/collector_ops_fake.c)

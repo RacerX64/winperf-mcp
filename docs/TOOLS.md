@@ -163,7 +163,8 @@ error. Reads no telemetry. `window_ms_actual` is always 0.
              "build": "debug", "compiler": "MSVC 194435207", "asan": false, "arch": "x64"},
   "process": {"pid": 1234, "elevated": false, "mode": "stdio"},
   "service": {"state": "running", "pid": 4321, "version": "0.7.0",
-              "build_id": "3f0c9a1e5b2d7c44", "win_error": 0, "token_write_restricted": true},
+              "build_id": "3f0c9a1e5b2d7c44", "win_error": 0, "token_write_restricted": true,
+              "registered": null, "windows_state": null},
   "protocol": {"era": "modern", "version": "2026-07-28",
                "supported_modern": ["2026-07-28"],
                "supported_legacy": ["2025-11-25", "2025-06-18", "2025-03-26"]},
@@ -179,7 +180,8 @@ client opened with `initialize`; `protocol.version` is the revision in use for t
 Phase 7; before, the schemas only): it changes whenever the code or an output shape
 changes, and is the same for debug and release builds of the same sources. `service` is what this front-end finds on the pipe at
 the time of the call, and is absent with `--no-service`. `state` is `running`, `absent`
-(not installed or not started), `refused` (the pipe refused this account),
+(nothing answered at the pipe: not installed, or not started; `registered`, below, says
+which), `refused` (the pipe refused this account),
 `wrong_session` or `unverified_owner` (the pipe's server is not the real service: nothing
 is sent to it), `version_mismatch` (another build: compare `service.version` and
 `service.build_id` with `server.*`; reinstall so both match), or `broken` (its hello was
@@ -192,6 +194,21 @@ start: `true` when the token is write-restricted, `false` when it is not, `null`
 service answered or the one that did is another build or did not say. `false` is reported, not
 refused: the service keeps running, and `--verify-install` fails its check and asks for one
 restart of Windows.
+
+`service.registered` and `service.windows_state` (0.14.1; two fields added, so
+`schema_version` stays 7; the design reviewer, 2026-12-15). When nothing answers at the pipe
+(`state` `absent`), and only then, the front-end asks Windows' service manager one thing
+about the service named `winperf-mcp`: whether it is registered, and its state. `registered`
+is `true` or `false`, and `null` when Windows was not asked (any other `state`) or could not
+be asked. `windows_state` is Windows' own word for it when `registered` is `true` and the
+state was read: `stopped`, `start_pending`, `running`, `stop_pending` or `paused`; else
+`null`. `state` keeps its seven values and its meaning, what answered at the pipe. So
+`absent` with `registered` `true` and `windows_state` `stopped` is the first minutes after
+Windows starts (the service is a delayed start) or a service that was stopped; `absent` with
+`running` or `start_pending` is a service that is up and whose pipe is not there yet. The
+read is of that one service's status: not its configuration, its path or its account, and
+no other service; nothing is changed. The service itself never asks, and a front-end started
+with `--no-service` has no `service` object at all.
 
 `service.process_events` (Phase 7, DESIGN D20) is the service's process-event session as the
 service reports it in its greeting at the time of the call, or `null` when it reported none
@@ -1480,11 +1497,14 @@ the service is needed. It stays listed in `tools/list`.
 
 **The tool error's text** (Phase 14, 0.14.0; text only, `schema_version` stays 7) says what the
 person can do and names no document and no path. One sentence per `server_info` `service.state`,
-each ending with `(service state: <state>)`:
+each ending with `(service state: <state>)`; for `absent`, three since 0.14.1, by what Windows'
+service manager says of the service (`service.registered`, section 0):
 
 | State | The message |
 |---|---|
-| `absent` | history needs the background service, which is not installed or not started on this PC. Run the winperf-mcp installer and choose "With the background service". The other tools work without it. |
+| `absent`, the service not registered, or Windows could not be asked | history needs the background service, which is not installed or not started on this PC. Run the winperf-mcp installer and choose "With the background service". The other tools work without it. |
+| `absent`, registered and not running (0.14.1) | history needs the background service. It is installed and not running now. Windows starts it a few minutes after the PC starts: ask again in a few minutes. If it is still not running then, restart Windows; or run the winperf-mcp installer again and choose "With the background service", which starts it (Windows asks for an administrator's approval once). |
+| `absent`, registered, and Windows reports it starting or running (0.14.1) | history needs the background service. It is installed, and Windows reports it starting or running, but it does not answer yet: ask again in a few minutes. |
 | `refused` | history needs the background service. It is running on this PC but allows a different Windows account than this one. Run the winperf-mcp installer from the account that uses the AI app and choose "With the background service". |
 | `version_mismatch` | history needs the background service. The one on this PC is a different build than this program, so it is not used. Run the newest winperf-mcp installer. If this message stays, this copy of the program did not come from the installer (for example, it is inside an AI app's bundle) and cannot use the service. |
 | `wrong_session`, `unverified_owner` | history is not available: something on this PC answered in the background service's place and was not trusted, so nothing was sent to it. Run the --verify-install command shown on the installer's last screen and report what it says. |

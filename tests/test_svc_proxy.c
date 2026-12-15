@@ -109,7 +109,19 @@ static bool f_foreground(void *ctx, uint32_t *pid)
     return true;
 }
 
-static const proxy_ops fake_pipe = { NULL, f_open, f_call, f_close, f_foreground };
+/* 0.14.1: what the fake service manager answers, and how often it was asked. Kept across reset,
+ * like fake_pev; PROXY_SCM_UNKNOWN (zero) unless a test sets it. */
+static proxy_scm fake_scm;
+static int scm_asked;
+
+static proxy_scm f_registered(void *ctx)
+{
+    (void)ctx;
+    scm_asked++;
+    return fake_scm;
+}
+
+static const proxy_ops fake_pipe = { NULL, f_open, f_call, f_close, f_foreground, f_registered };
 
 /* ---- stand-in tools: the route depends on the name only ----------------------------------- */
 
@@ -320,6 +332,91 @@ static yyjson_mut_val *service_block(svc_state state)
     return yyjson_mut_obj_get(yyjson_mut_obj_get(c.structured, "data"), "service");
 }
 
+/* 0.14.1: when nothing answers at the pipe, Windows is asked whether the service is registered.
+ * history's sentence and server_info's two fields follow the answer; no other state asks. */
+static void test_registered(void)
+{
+    static const struct { proxy_scm scm; const char *says; const char *not_says; int registered; const char *state; } t[] = {
+        /* not known, and not registered: the sentence of 0.14.0 */
+        {PROXY_SCM_UNKNOWN, "not installed or not started on this PC. Run the winperf-mcp installer", "It is installed", 0, NULL},
+        {PROXY_SCM_NOT_REGISTERED, "not installed or not started on this PC. Run the winperf-mcp installer", "It is installed", 2, NULL},
+        /* registered and not running: wait; and what to do if it stays so */
+        {PROXY_SCM_STOPPED, "It is installed and not running now. Windows starts it a few minutes after the PC starts: "
+                            "ask again in a few minutes.", "not installed", 1, "stopped"},
+        {PROXY_SCM_REGISTERED, "It is installed and not running now.", "not installed", 1, NULL},
+        {PROXY_SCM_STOP_PENDING, "It is installed and not running now.", "not installed", 1, "stop_pending"},
+        {PROXY_SCM_PAUSED, "It is installed and not running now.", "not installed", 1, "paused"},
+        /* registered and up, the pipe not there yet: not "not running" */
+        {PROXY_SCM_START_PENDING, "Windows reports it starting or running, but it does not answer yet", "not running now", 1, "start_pending"},
+        {PROXY_SCM_RUNNING, "Windows reports it starting or running, but it does not answer yet", "not running now", 1, "running"},
+        /* a value outside the list counts as not known */
+        {PROXY_SCM_COUNT, "not installed or not started on this PC.", "It is installed", 0, NULL},
+    };
+    static const char tail[] = " (service state: absent)";
+    size_t i;
+    tool_call c;
+    yyjson_mut_val *s;
+    for (i = 0; i < sizeof t / sizeof t[0]; i++) {
+        fake_scm = t[i].scm;
+        scm_asked = 0;
+        reset(SVC_STATE_ABSENT, ANS_RESULT);
+        CHECK(call_tool(&t_history, "{}", &c) == WP_OK && c.is_error && local_runs == 0);
+        if (strstr(c.error_text, t[i].says) == NULL || strstr(c.error_text, t[i].not_says) != NULL) {
+            (void)fprintf(stderr, "registered case %u: %s\n", (unsigned)i, c.error_text);
+            CHECK(0);
+        }
+        CHECK(strstr(c.error_text, "history needs the background service") == c.error_text);
+        CHECK(strlen(c.error_text) > sizeof tail && /* whole: not cut at error_text's size */
+              strcmp(c.error_text + strlen(c.error_text) - (sizeof tail - 1u), tail) == 0);
+        CHECK(strchr(c.error_text, '\\') == NULL && strstr(c.error_text, ".md") == NULL);
+        CHECK_EQ_INT(scm_asked, 1);
+
+        /* a tool that can run here does: Windows is not asked for it */
+        scm_asked = 0;
+        reset(SVC_STATE_ABSENT, ANS_RESULT);
+        CHECK(call_tool(&t_top, "{}", &c) == WP_OK && !c.is_error && local_runs == 1);
+        CHECK_EQ_INT(scm_asked, 0);
+
+        /* server_info: the two fields */
+        scm_asked = 0;
+        s = service_block(SVC_STATE_ABSENT);
+        CHECK_EQ_INT(scm_asked, 1);
+        CHECK(yyjson_mut_equals_str(yyjson_mut_obj_get(s, "state"), "absent"));
+        if (t[i].registered == 0) CHECK(yyjson_mut_is_null(yyjson_mut_obj_get(s, "registered")));
+        if (t[i].registered == 1) CHECK(yyjson_mut_is_true(yyjson_mut_obj_get(s, "registered")));
+        if (t[i].registered == 2) CHECK(yyjson_mut_is_false(yyjson_mut_obj_get(s, "registered")));
+        if (t[i].state == NULL) {
+            CHECK(yyjson_mut_is_null(yyjson_mut_obj_get(s, "windows_state")));
+        } else {
+            CHECK(yyjson_mut_equals_str(yyjson_mut_obj_get(s, "windows_state"), t[i].state));
+        }
+    }
+    /* the sentence that says what to do names the installer's own label, and starts nothing itself */
+    fake_scm = PROXY_SCM_STOPPED;
+    reset(SVC_STATE_ABSENT, ANS_RESULT);
+    CHECK(call_tool(&t_history, "{}", &c) == WP_OK && c.is_error);
+    CHECK(strstr(c.error_text, "restart Windows; or run the winperf-mcp installer again and choose "
+                               "\"With the background service\", which starts it (Windows asks for an "
+                               "administrator's approval once). (service state: absent)") != NULL);
+
+    /* every other state: Windows is not asked, and both fields are null */
+    {
+        static const svc_state others[] = { SVC_STATE_RUNNING, SVC_STATE_REFUSED, SVC_STATE_WRONG_SESSION,
+                                            SVC_STATE_UNVERIFIED_OWNER, SVC_STATE_VERSION_MISMATCH, SVC_STATE_BROKEN };
+        fake_scm = PROXY_SCM_STOPPED;
+        for (i = 0; i < sizeof others / sizeof others[0]; i++) {
+            scm_asked = 0;
+            s = service_block(others[i]);
+            CHECK(yyjson_mut_is_null(yyjson_mut_obj_get(s, "registered")));
+            CHECK(yyjson_mut_is_null(yyjson_mut_obj_get(s, "windows_state")));
+            reset(others[i], ANS_RESULT);
+            (void)call_tool(&t_history, "{}", &c);
+            CHECK_EQ_INT(scm_asked, 0);
+        }
+    }
+    fake_scm = PROXY_SCM_UNKNOWN;
+}
+
 static void test_server_info(void)
 {
     yyjson_mut_val *s = service_block(SVC_STATE_RUNNING);
@@ -399,6 +496,7 @@ int main(void)
     test_not_usable();
     test_failures();
     test_timeout();
+    test_registered();
     test_server_info();
     tool_ctx_close(&CTX);
     arena_free(&A);

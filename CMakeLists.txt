@@ -352,6 +352,7 @@ add_library(wp_svc_win STATIC
   src/svc/svc_scm_win.c
   src/svc/svc_client_win.c
   src/svc/svc_proxy_win.c
+  src/svc/svc_scm_query_win.c # 0.14.1: is the service registered, and its state (one read)
   src/svc/svc_history_win.c
   src/svc/svc_etw_probe_win.c
   src/svc/svc_etw_access_win.c
@@ -691,6 +692,13 @@ add_test(NAME platform_win COMMAND test_platform_win)
 # writers at once never mix or lose a line; the cap holds with at most two files; a new file
 # is for the user's account only; a folder in the file's place is refused; when the older file
 # cannot be replaced the log is emptied and writing goes on.
+# 0.14.1: the real read of the service manager, as the person running the tests; prints each
+# answer and what it cost.
+add_executable(test_svc_scm_win tests/test_svc_scm_win.c src/svc/svc_scm_query_win.c)
+target_include_directories(test_svc_scm_win PRIVATE tests)
+target_link_libraries(test_svc_scm_win PRIVATE wp_svc wp_platform_win advapi32)
+add_test(NAME svc_scm_win COMMAND test_svc_scm_win)
+
 add_executable(test_logfile_win tests/test_logfile_win.c)
 target_include_directories(test_logfile_win PRIVATE tests)
 target_link_libraries(test_logfile_win PRIVATE wp_platform_win)

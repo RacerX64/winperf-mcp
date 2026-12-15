@@ -450,6 +450,34 @@ jobs:
           if ($r -notmatch '"state": "absent"') { throw 'server_info does not say absent' }
           $r = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe top_processes window_seconds=1 | Out-String
           if ($r -notmatch '"via_service": false') { throw 'the call did not fall back' }
+          # 0.14.1: nothing answers at the pipe, and Windows says the service is registered and
+          # stopped. server_info reports both (its cost_ms is printed: the read's cost is in it),
+          # and history says to wait instead of "run the installer".
+          $j = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | ConvertFrom-Json
+          "stopped: state $($j.data.service.state); registered $($j.data.service.registered); windows_state $($j.data.service.windows_state); server_info cost_ms $($j.cost_ms)"
+          if ($j.data.service.registered -ne $true -or $j.data.service.windows_state -ne 'stopped') { throw 'server_info does not say registered and stopped' }
+          $h = cmd.exe /c "node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe history 2>&1" | Out-String
+          $h
+          if ($h -notmatch 'It is installed and not running now' -or $h -notmatch 'service state: absent') { throw 'history does not say installed and not running' }
+          # What that sentence advises, shown once: the installer's administrator step
+          # (--install-service --start) over a registered, stopped service starts it.
+          $o = build\debug\winperf-mcp.exe --install-service --start | Out-String
+          $code = $LASTEXITCODE
+          $o
+          if ($code -ne 0 -or $o -notmatch 'installed, and the service is started\.') { throw "the second install did not start the stopped service: $code" }
+          $state = ''
+          foreach ($try in 1..30) {
+            $j = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | ConvertFrom-Json
+            $state = $j.data.service.state
+            if ($state -eq 'running') { break }
+            "try ${try}: state $state; registered $($j.data.service.registered); windows_state $($j.data.service.windows_state)"
+            Start-Sleep -Seconds 1
+          }
+          "started again: state $state; registered $($j.data.service.registered); server_info cost_ms $($j.cost_ms)"
+          if ($state -ne 'running') { throw 'the service does not answer after the second install' }
+          if ($null -ne $j.data.service.registered -or $null -ne $j.data.service.windows_state) { throw 'with the service answering, Windows must not be asked about it' }
+          Stop-Service winperf-mcp # the next step expects it stopped
+          $global:LASTEXITCODE = 0
 
       # Phase 13, decision 4: with nobody signed in to the session (a scheduled task as SYSTEM runs
       # in session 0), --install-service allows the command's own account, as it did before 0.13.0,
@@ -744,6 +772,13 @@ jobs:
           if ($left) { throw "an ETW session was left behind: $left" }
           $grant = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\WMI\Security' -Name 'f7188795-0df9-4ee9-912e-66a0c80fc2ad' -ErrorAction SilentlyContinue
           if ($grant) { throw 'the session permission was left behind' }
+          # 0.14.1: no service of that name is left: server_info says not registered, and history
+          # keeps the sentence that says to run the installer.
+          $j = node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe server_info | ConvertFrom-Json
+          "uninstalled: state $($j.data.service.state); registered $($j.data.service.registered); windows_state $($j.data.service.windows_state); server_info cost_ms $($j.cost_ms)"
+          if ($j.data.service.state -ne 'absent' -or $j.data.service.registered -ne $false -or $null -ne $j.data.service.windows_state) { throw 'server_info does not say not registered' }
+          $h = cmd.exe /c "node tests\oracle\call_tool.mjs build\debug\winperf-mcp.exe history 2>&1" | Out-String
+          if ($h -notmatch 'not installed or not started on this PC') { throw 'history does not keep its sentence for a service that is not installed' }
           $global:LASTEXITCODE = 0
 
       # Phase 13, batch 2, decision 2 (DESIGN D22): a registration names the installed copy, never

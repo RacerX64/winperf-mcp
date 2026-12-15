@@ -50,6 +50,13 @@ static bool w_foreground(void *ctx, uint32_t *pid)
     return true; /* 0 = no foreground window, which is an answer too */
 }
 
+/* 0.14.1: asked only after the pipe did not answer (svc_proxy.c); the read is svc_scm_query_win.c */
+static proxy_scm w_registered(void *ctx)
+{
+    (void)ctx;
+    return svc_proxy_win_scm(SVC_NAME);
+}
+
 void svc_proxy_win_init(svc_proxy_win *w, wp_log *log)
 {
     memset(w, 0, sizeof *w);
@@ -59,5 +66,6 @@ void svc_proxy_win_init(svc_proxy_win *w, wp_log *log)
     w->ops.call = w_call;
     w->ops.close = w_close;
     w->ops.foreground = w_foreground;
+    w->ops.registered = w_registered;
     svc_proxy_init(&w->proxy, &w->ops, log);
 }

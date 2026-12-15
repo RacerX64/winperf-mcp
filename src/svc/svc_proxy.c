@@ -11,6 +11,18 @@
 
 _Static_assert(TOOL_SERVICE_TOKEN_CHARS == PIPE_TOKEN_MAX + 1u, "tool_service_view holds a pipe token");
 
+const char *const proxy_scm_names[PROXY_SCM_COUNT] = {
+    NULL, NULL, NULL, "stopped", "start_pending", "running", "stop_pending", "paused",
+};
+
+/* 0.14.1: ask the service manager, once, after the pipe did not answer. Not known when the
+ * front-end has no way to ask (tests, or an ops table without the function). */
+static proxy_scm ask_registered(const svc_proxy *p)
+{
+    proxy_scm r = p->ops->registered != NULL ? p->ops->registered(p->ops->ctx) : PROXY_SCM_UNKNOWN;
+    return r < PROXY_SCM_COUNT ? r : PROXY_SCM_UNKNOWN;
+}
+
 void svc_proxy_init(svc_proxy *p, const proxy_ops *ops, wp_log *log)
 {
     memset(p, 0, sizeof *p);
@@ -127,11 +139,32 @@ static wp_status run_here(tool_call *call, const tool_def *def, const char *note
  *
  * C note: `switch` picks one branch by the value of `state`; `default:` takes every value
  * not listed, so a state added later still gets a true, if general, sentence. */
-static wp_status service_only_fail(tool_call *call, const char *tool, svc_state state)
+static wp_status service_only_fail(const svc_proxy *p, tool_call *call, const char *tool, svc_state state)
 {
     const char *name = svc_state_names[state < SVC_STATE_COUNT ? state : SVC_STATE_BROKEN];
+    proxy_scm scm;
     switch (state) {
     case SVC_STATE_ABSENT:
+        /* 0.14.1: nothing answered at the pipe. Windows is asked whether the service is
+         * registered: in the first minutes after Windows starts it is, and has not started yet
+         * (a delayed start), and "run the installer" would be wrong advice. Not registered and
+         * not known keep the sentence of 0.14.0. */
+        scm = ask_registered(p);
+        if (scm == PROXY_SCM_START_PENDING || scm == PROXY_SCM_RUNNING) {
+            return tool_fail(call, "%s needs the background service. It is installed, and Windows reports it starting "
+                                   "or running, but it does not answer yet: ask again in a few minutes. "
+                                   "(service state: %s)", tool, name);
+        }
+        if (scm >= PROXY_SCM_REGISTERED) {
+            /* What the second sentence rests on (svc_install.c, inst_install_ex): the service is an
+             * automatic (delayed) start, so a restart of Windows starts it; and the installer's
+             * administrator step passes --start, which starts a registered, stopped service. */
+            return tool_fail(call, "%s needs the background service. It is installed and not running now. Windows "
+                                   "starts it a few minutes after the PC starts: ask again in a few minutes. If it is "
+                                   "still not running then, restart Windows; or run the winperf-mcp installer again "
+                                   "and choose \"" WP_INSTALLER_SERVICE_CHOICE "\", which starts it (Windows asks "
+                                   "for an administrator's approval once). (service state: %s)", tool, name);
+        }
         return tool_fail(call, "%s needs the background service, which is not installed or not started on this PC. "
                                "Run the winperf-mcp installer and choose \"" WP_INSTALLER_SERVICE_CHOICE "\". "
                                "The other tools work without it. (service state: %s)", tool, name);
@@ -175,7 +208,7 @@ wp_status svc_proxy_run(void *proxy, const tool_def *def, tool_call *call)
     if (link_open(p, call->arena, &link) != SVC_STATE_RUNNING) {
         p->ops->close(p->ops->ctx);
         if (route == ROUTE_SERVICE_ONLY) {
-            return service_only_fail(call, def->name, link.state);
+            return service_only_fail(p, call, def->name, link.state);
         }
         return def->handler(call);
     }
@@ -225,5 +258,10 @@ void svc_proxy_status(void *proxy, arena *a, tool_service_view *out)
         (void)snprintf(out->build_id, sizeof out->build_id, "%s", link.build_id);
         out->pev = link.pev;
         out->token_write_restricted = link.write_restricted;
+    }
+    if (st == SVC_STATE_ABSENT) { /* 0.14.1: only then is Windows asked about the service */
+        proxy_scm scm = ask_registered(p);
+        out->registered = scm == PROXY_SCM_UNKNOWN ? 0 : scm == PROXY_SCM_NOT_REGISTERED ? 2 : 1;
+        out->windows_state = proxy_scm_names[scm];
     }
 }

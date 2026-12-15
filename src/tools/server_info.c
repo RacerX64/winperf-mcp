@@ -123,6 +123,11 @@ static wp_status add_service(tool_call *call, yyjson_mut_val *data)
          * known (no service answered, or it is another build) */
         !(v.token_write_restricted != 0 ? yyjson_mut_obj_add_bool(doc, o, "token_write_restricted", v.token_write_restricted == 1)
                                         : yyjson_mut_obj_add_null(doc, o, "token_write_restricted")) ||
+        /* 0.14.1: asked of Windows only when nothing answered at the pipe (state absent) */
+        !(v.registered != 0 ? yyjson_mut_obj_add_bool(doc, o, "registered", v.registered == 1)
+                            : yyjson_mut_obj_add_null(doc, o, "registered")) ||
+        !(v.windows_state != NULL ? yyjson_mut_obj_add_str(doc, o, "windows_state", v.windows_state)
+                                  : yyjson_mut_obj_add_null(doc, o, "windows_state")) ||
         !yyjson_mut_obj_add_val(doc, data, "service", o)) {
         return WP_ERR_NOMEM;
     }

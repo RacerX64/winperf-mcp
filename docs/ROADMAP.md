@@ -1028,6 +1028,22 @@ needs the same per-client re-check as the tools. No C, no release. Reason to bui
 and 11 re-checks showed a field going unread and one claim the data did not support.
 The `diagnose_slow_pc` prompt stays as the path every MCP client has.
 
+## Candidate — The bundle tool's `validate` in CI  (not adopted, 2026-12-15)
+
+Considered for 0.14.1 as a second opinion on the bundle's manifest: the MCPB project's own
+tool (`mcpb validate`, `@anthropic-ai/mcpb` 2.1.2), in its own read-only job, pinned by a
+lockfile with integrity hashes, installed with `npm ci --ignore-scripts`. Every condition
+set for it was met, and the tool accepted the manifest `scripts\package-bundle.ps1` writes.
+Not adopted (the design reviewer): pinned, it is 55 npm packages with six advisories in them
+on that day (three high, three low), frozen until someone moves the pin, in a workflow that
+installs nothing with a package manager; and the test `bundle_zip` already holds the
+manifest to the specification. Instead the manifest of a pull request's bundle and of each
+release candidate's is validated with the same tool outside CI, and recorded.
+
+**What would change that:** a release of the tool whose own dependencies carry no advisory;
+or the tool offered as one file with no dependencies; or a field of the manifest this
+project starts to use that its own check does not know and the tool does.
+
 ## Candidate — A scheduled daily health report  (not scheduled; needs design)
 
 Added 2026-12-04 (owner's idea). An agent that runs once a day and writes a short report on

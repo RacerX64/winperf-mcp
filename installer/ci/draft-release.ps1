@@ -165,7 +165,7 @@ function New-Draft($p) {
     $n.Add('|---|---|---|')
     $n.Add("| ``$setupName`` | the installer, signed | $(Number (Get-Item $p.Setup).Length) bytes |")
     $n.Add("| ``$zipName`` | an optional skill for your assistant (the guide, section 6) | $(Number (Get-Item $p.SkillZip).Length) bytes |")
-    $n.Add("| ``$bundleName`` | the same signed program as a bundle for Claude desktop, without the background service | $(Number (Get-Item $p.Bundle).Length) bytes |")
+    $n.Add("| ``$bundleName`` | the same signed program as a bundle (.mcpb) for AI apps that install bundles; it runs without the background service, so without history | $(Number (Get-Item $p.Bundle).Length) bytes |")
     $n.Add("| ``server.json`` | the description of that bundle for the MCP Registry; nothing to install | $(Number (Get-Item $serverJson).Length) bytes |")
     $n.Add('| `SHA256SUMS.txt` | the SHA-256 of the files above | |')
     $n.Add('')

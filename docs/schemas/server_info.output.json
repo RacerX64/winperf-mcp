@@ -83,7 +83,17 @@
           "type": "object"
         },
         "process": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "uses_service": {
+              "type": "boolean",
+              "description": "0.14.1: whether this process sends calls to the winperf-mcp service when one answers. false when it was started with --no-service or from a bundle: every tool then runs in this process, history is not available, and the service object below is absent."
+            },
+            "from_bundle": {
+              "type": "boolean",
+              "description": "0.14.1: true when this copy of the program was installed in an AI app as a bundle (started with --bundle). A bundle never uses the service and keeps no log file; history needs the installer's install with the background service."
+            }
+          }
         },
         "protocol": {
           "type": "object"

@@ -57,6 +57,7 @@ static const diag_log_entry DIAG_LOG_ENTRIES[] = {
      "never an answer; at most 512 KiB; this account only; --no-log-file turns it off)", "", ""}, /* core/logfile_win.c */
     {DIAG_LOG_KEEP, "out of memory allocating the input buffer", "", ""}, /* main.c */
     {DIAG_LOG_KEEP, "service not used (--no-service): every tool runs in this process", "", ""}, /* main.c */
+    {DIAG_LOG_KEEP, "started from an AI app's bundle (--bundle): the service is never used and no log file is kept", "", ""}, /* main.c */
     {DIAG_LOG_KEEP, "network_latency enabled (--enable-ping); public target %s", "", ""}, /* main.c */
     {DIAG_LOG_KEEP, "GPU vendor libraries off (--gpu-vendor off)", "", ""}, /* main.c */
     {DIAG_LOG_KEEP, "test hook on: server_info will sleep %u ms per call", "", ""}, /* main.c */

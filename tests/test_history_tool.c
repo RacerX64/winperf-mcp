@@ -285,6 +285,18 @@ static void test_no_service(void)
           strstr(x.call.error_text, "started with --no-service, so it is not used. Remove that option") != NULL);
     CHECK(strstr(x.call.error_text, "BUILDING") == NULL && strstr(x.call.error_text, ".md") == NULL &&
           strstr(x.call.error_text, "diagnostics") == NULL);
+    /* 0.14.1: the same call in a copy started from an AI app's bundle (--bundle). The person cannot
+     * remove an option there, so the sentence does not say to; it names the installer's choice. */
+    x.ctx.from_bundle = true;
+    x.call.is_error = false;
+    x.st = tool_history.handler(&x.call);
+    CHECK(x.st == WP_OK && x.call.is_error &&
+          strcmp(x.call.error_text,
+                 "history needs the background service, and this copy of winperf-mcp was installed in an AI app as a "
+                 "bundle, and a bundle never uses the service. The other tools work. For history, install winperf-mcp "
+                 "with its installer and choose \"With the background service\".") == 0);
+    CHECK(strstr(x.call.error_text, "Remove") == NULL && strstr(x.call.error_text, ".md") == NULL);
+    x.ctx.from_bundle = false;
     x.ctx.via_service = true; /* the same call, as the service would run it */
     x.call.is_error = false;
     x.st = tool_history.handler(&x.call);

@@ -10,12 +10,16 @@
 #      For a release that is not an rc, that section may not hold the words "Not yet shown by
 #      any run": a sentence that is true while a release is tested and untrue on the day it
 #      is published (the design reviewer, 2026-12-13). An rc's notes carry it as it is;
-#   4. writes SHA256SUMS.txt from those same files and checks it against them;
+#   4. writes server.json, the entry for the official MCP Registry, for the bundle and this tag
+#      (scripts\package-bundle.ps1, which also checks it), then SHA256SUMS.txt from the four
+#      files, and checks that against them;
 #   5. writes the release notes (below);
 #   6. creates the draft with gh, then reads it back and compares each attached file's name
 #      and size. With -DryRun it prints the exact command and creates nothing.
 #
-# It never publishes: the owner does, by hand, after the gate.
+# It never publishes: the owner does, by hand, after the gate. And it never talks to the MCP
+# Registry: server.json is a file of the release, which the owner publishes there by hand,
+# later, and never for an rc (0.14.1; the design reviewer, 2026-12-15).
 #
 # What it takes from outside the repository: the tag's name, the repository's name and two
 # SHA-256 values. Each is matched against a fixed shape before it is used, and none of them is
@@ -32,7 +36,8 @@
 # publisher line.
 #
 #   installer\ci\draft-release.ps1 -Tag v0.14.0 -Repo owner/name -Setup <exe> -SetupSha256 <hex>
-#       -SkillZip <zip> -SkillSha256 <hex> [-Exe <winperf-mcp.exe>] [-Changelog <file>]
+#       -SkillZip <zip> -SkillSha256 <hex> -Bundle <mcpb> -BundleSha256 <hex>
+#       [-Exe <winperf-mcp.exe>] [-Changelog <file>]
 #       -OutDir <dir> [-DryRun]
 #   installer\ci\draft-release.ps1 -SelfTest <dir>      (ctest: release_files)
 #
@@ -45,6 +50,8 @@ param(
     [string]$SetupSha256,
     [string]$SkillZip,
     [string]$SkillSha256,
+    [string]$Bundle,
+    [string]$BundleSha256,
     [string]$Exe,
     [string]$Changelog,
     [string]$OutDir,
@@ -102,8 +109,8 @@ function New-Draft($p) {
     $version = $Matches[1]
     $isRc = [bool]$Matches[2]
     if ($p.Repo -notmatch '^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$') { throw 'the repository is not named as owner/name' }
-    foreach ($h in @($p.SetupSha256, $p.SkillSha256)) { if ($h -notmatch '^[0-9a-f]{64}$') { throw 'a SHA-256 given to this script is not 64 lowercase hex digits' } }
-    foreach ($f in @($p.Setup, $p.SkillZip)) { if (-not $f -or -not (Test-Path $f)) { throw "a file to attach is not there: $f" } }
+    foreach ($h in @($p.SetupSha256, $p.SkillSha256, $p.BundleSha256)) { if ($h -notmatch '^[0-9a-f]{64}$') { throw 'a SHA-256 given to this script is not 64 lowercase hex digits' } }
+    foreach ($f in @($p.Setup, $p.SkillZip, $p.Bundle)) { if (-not $f -or -not (Test-Path $f)) { throw "a file to attach is not there: $f" } }
 
     # 2. the files are the ones that were verified
     $setupName = Split-Path -Leaf $p.Setup
@@ -112,10 +119,14 @@ function New-Draft($p) {
     if ($got -ne $p.SetupSha256) { throw "$setupName is not the file the signing job verified: SHA-256 $got here, $($p.SetupSha256) there. Nothing was created" }
     $got = Sha256 $p.SkillZip
     if ($got -ne $p.SkillSha256) { throw "$zipName is not the file that was packed and checked: SHA-256 $got here, $($p.SkillSha256) there. Nothing was created" }
+    $bundleName = Split-Path -Leaf $p.Bundle
+    $got = Sha256 $p.Bundle
+    if ($got -ne $p.BundleSha256) { throw "$bundleName is not the bundle that was packed and checked: SHA-256 $got here, $($p.BundleSha256) there. Nothing was created" }
 
     # 3. the version agrees
     if ($setupName -cne "winperf-mcp-setup-$version.exe") { throw "the setup is named $setupName, and the tag says winperf-mcp-setup-$version.exe" }
     if ($zipName -cne 'winperf-diagnostics-skill.zip') { throw "the skill's zip is named $zipName, expected winperf-diagnostics-skill.zip" }
+    if ($bundleName -cne "winperf-mcp-$version.mcpb") { throw "the bundle is named $bundleName, and the tag says winperf-mcp-$version.mcpb" }
     if ($p.Exe) {
         if (-not (Test-Path $p.Exe)) { throw "the program is not there: $($p.Exe)" }
         $said = (& $p.Exe --version | Out-String).Trim()
@@ -124,9 +135,16 @@ function New-Draft($p) {
     $section = Get-ChangelogSection $p.Changelog $version
     if (-not $isRc -and $section -cmatch 'Not yet shown by any run') { throw "the changelog's section for v$version still holds a sentence beginning ""Not yet shown by any run"". It was true while the release was tested and would be untrue in the notes of the release itself: take it out of the changelog before the tag. Nothing was created" }
 
-    # 4. SHA256SUMS.txt, from the same two files, then read back and checked
+    # 4. server.json for the bundle and this tag, written and checked by the script that packs
+    #    the bundle (one place knows the registry's rules). Then SHA256SUMS.txt, from the four
+    #    files, read back and checked.
     if (-not (Test-Path $p.OutDir)) { New-Item -ItemType Directory -Path $p.OutDir -Force | Out-Null }
-    $files = @($p.Setup, $p.SkillZip) | Sort-Object { Split-Path -Leaf $_ }
+    $serverJson = Join-Path $p.OutDir 'server.json'
+    $packer = Join-Path (Join-Path $root 'scripts') 'package-bundle.ps1'
+    $shell = (Get-Process -Id $PID).Path
+    $said = (& $shell -NoProfile -ExecutionPolicy Bypass -File $packer -ServerJson $serverJson -Bundle $p.Bundle -Tag $p.Tag | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $serverJson)) { throw "server.json could not be made, or is not right: $said" }
+    $files = @($p.Setup, $p.SkillZip, $p.Bundle, $serverJson) | Sort-Object { Split-Path -Leaf $_ }
     $sumsPath = Join-Path $p.OutDir 'SHA256SUMS.txt'
     $text = ''
     foreach ($f in $files) { $text += (Sha256 $f) + '  ' + (Split-Path -Leaf $f) + "`n" }
@@ -147,7 +165,9 @@ function New-Draft($p) {
     $n.Add('|---|---|---|')
     $n.Add("| ``$setupName`` | the installer, signed | $(Number (Get-Item $p.Setup).Length) bytes |")
     $n.Add("| ``$zipName`` | an optional skill for your assistant (the guide, section 6) | $(Number (Get-Item $p.SkillZip).Length) bytes |")
-    $n.Add('| `SHA256SUMS.txt` | the SHA-256 of the two files above | |')
+    $n.Add("| ``$bundleName`` | the same signed program as a bundle (.mcpb) for AI apps that install bundles; it runs without the background service, so without history | $(Number (Get-Item $p.Bundle).Length) bytes |")
+    $n.Add("| ``server.json`` | the description of that bundle for the MCP Registry; nothing to install | $(Number (Get-Item $serverJson).Length) bytes |")
+    $n.Add('| `SHA256SUMS.txt` | the SHA-256 of the files above | |')
     $n.Add('')
     $n.Add('## Check your download')
     $n.Add('')
@@ -217,9 +237,20 @@ if ($SelfTest) {
     $sample = Join-Path (Join-Path (Join-Path $root 'tests') 'release') 'CHANGELOG-sample.md'
     $setupPath = Join-Path $dir 'winperf-mcp-setup-9.9.9.exe'
     $zipPath = Join-Path $dir 'winperf-diagnostics-skill.zip'
+    $bundlePath = Join-Path $dir 'winperf-mcp-9.9.9.mcpb'
     [System.IO.File]::WriteAllBytes($setupPath, [System.Text.Encoding]::ASCII.GetBytes('not a real setup, only bytes to hash'))
     [System.IO.File]::WriteAllBytes($zipPath, [System.Text.Encoding]::ASCII.GetBytes('not a real zip, only bytes to hash'))
-    $base = @{ Tag = 'v9.9.9'; Repo = 'someone/winperf-mcp'; Setup = $setupPath; SetupSha256 = (Sha256 $setupPath); SkillZip = $zipPath; SkillSha256 = (Sha256 $zipPath); Exe = ''; Changelog = $sample; OutDir = (Join-Path $dir 'out') }
+    [System.IO.File]::WriteAllBytes($bundlePath, [System.Text.Encoding]::ASCII.GetBytes('not a real bundle, only bytes to hash'))
+    $base = @{ Tag = 'v9.9.9'; Repo = 'someone/winperf-mcp'; Setup = $setupPath; SetupSha256 = (Sha256 $setupPath); SkillZip = $zipPath; SkillSha256 = (Sha256 $zipPath); Bundle = $bundlePath; BundleSha256 = (Sha256 $bundlePath); Exe = ''; Changelog = $sample; OutDir = (Join-Path $dir 'out') }
+    # A setup and a bundle named for another version, so that a later check is what stops the run.
+    function Use-Version($try, [string]$v) {
+        $try.Setup = Join-Path $dir "winperf-mcp-setup-$v.exe"
+        [System.IO.File]::WriteAllBytes($try.Setup, [System.Text.Encoding]::ASCII.GetBytes("the setup of $v"))
+        $try.SetupSha256 = Sha256 $try.Setup
+        $try.Bundle = Join-Path $dir "winperf-mcp-$v.mcpb"
+        [System.IO.File]::WriteAllBytes($try.Bundle, [System.Text.Encoding]::ASCII.GetBytes("the bundle of $v"))
+        $try.BundleSha256 = Sha256 $try.Bundle
+    }
     function Expect([string]$label, [bool]$ok, [string]$detail) {
         if ($ok) { "release files self-test: ok, $label" } else { $script:failedCount++; "release files self-test: WRONG, $label $detail" }
     }
@@ -228,20 +259,23 @@ if ($SelfTest) {
     # a release
     $d = New-Draft $base
     $sums = [System.IO.File]::ReadAllText($d.Sums)
-    $want = (Sha256 $zipPath) + "  winperf-diagnostics-skill.zip`n" + (Sha256 $setupPath) + "  winperf-mcp-setup-9.9.9.exe`n"
-    Expect 'SHA256SUMS.txt is two lines in sha256sum form, sorted by name, LF' ($sums -ceq $want) "[$sums]"
+    $madeJson = Join-Path $base.OutDir 'server.json'
+    $want = (Sha256 $madeJson) + "  server.json`n" + (Sha256 $zipPath) + "  winperf-diagnostics-skill.zip`n" + (Sha256 $bundlePath) + "  winperf-mcp-9.9.9.mcpb`n" + (Sha256 $setupPath) + "  winperf-mcp-setup-9.9.9.exe`n"
+    Expect 'SHA256SUMS.txt is four lines in sha256sum form, sorted by name, LF' ($sums -ceq $want) "[$sums]"
+    $json = [System.IO.File]::ReadAllText($madeJson) | ConvertFrom-Json
+    Expect 'server.json names the bundle at its address in this release, with its SHA-256, and the tag''s version' ($json.version -ceq '9.9.9' -and $json.packages[0].identifier -ceq 'https://github.com/RacerX64/winperf-mcp/releases/download/v9.9.9/winperf-mcp-9.9.9.mcpb' -and $json.packages[0].fileSha256 -ceq (Sha256 $bundlePath)) "[$($json.packages[0].identifier)]"
     $notes = [System.IO.File]::ReadAllText($d.Notes, [System.Text.Encoding]::UTF8)
     $noteLines = $notes -split "`n"
     Expect 'the notes begin with the publisher placeholder, in capitals' ($noteLines[0] -ceq $Placeholder) "[$($noteLines[0])]"
     Expect 'the notes link the guide at the tag' ($notes.Contains('https://github.com/someone/winperf-mcp/blob/v9.9.9/docs/INSTALL.md')) ''
-    Expect 'the notes name both files and the checksums file' ($notes.Contains('`winperf-mcp-setup-9.9.9.exe`') -and $notes.Contains('`winperf-diagnostics-skill.zip`') -and $notes.Contains('`SHA256SUMS.txt`')) ''
+    Expect 'the notes name the four files and the checksums file' ($notes.Contains('`winperf-mcp-setup-9.9.9.exe`') -and $notes.Contains('`winperf-diagnostics-skill.zip`') -and $notes.Contains('`winperf-mcp-9.9.9.mcpb`') -and $notes.Contains('`server.json`') -and $notes.Contains('`SHA256SUMS.txt`')) ''
     Expect 'the notes hold the section of 9.9.9, whole' ($notes.Contains("For people installing it: nothing changes for you.") -and $notes.Contains('- The second line, with `code` and a | bar.') -and $notes.Contains("It belongs to 9.9.9.`n")) ''
     Expect 'the notes say that it only reads, and name the one optional network test' ($notes.Contains('It only reads, and it sends nothing over the network unless you switch on its one optional test.') -and -not $notes.Contains('sends nothing anywhere')) ''
     Expect 'the notes hold nothing of another version' (-not $notes.Contains('9.9.8') -and -not $notes.Contains('## v9.9.9')) ''
     Expect 'the notes have no carriage return and no byte order mark' (-not $notes.Contains("`r") -and [System.IO.File]::ReadAllBytes($d.Notes)[0] -ne 0xEF) ''
     $gotArguments = $d.Arguments -join ' | '
-    $wantArguments = @('release', 'create', 'v9.9.9', '--repo', 'someone/winperf-mcp', '--draft', '--verify-tag', '--title', 'winperf-mcp 9.9.9', '--notes-file', $d.Notes, $zipPath, $setupPath, $d.Sums) -join ' | '
-    Expect 'the command is a draft, verifies the tag, and attaches the zip, the setup and the sums' ($gotArguments -ceq $wantArguments) "`n   got  $gotArguments`n   want $wantArguments"
+    $wantArguments = @('release', 'create', 'v9.9.9', '--repo', 'someone/winperf-mcp', '--draft', '--verify-tag', '--title', 'winperf-mcp 9.9.9', '--notes-file', $d.Notes, $madeJson, $zipPath, $bundlePath, $setupPath, $d.Sums) -join ' | '
+    Expect 'the command is a draft, verifies the tag, and attaches server.json, the zip, the bundle, the setup and the sums' ($gotArguments -ceq $wantArguments) "`n   got  $gotArguments`n   want $wantArguments"
     $command = Show-Command $d.Arguments
     Expect 'the command as printed begins: gh release create v9.9.9 ... --title "winperf-mcp 9.9.9"' ($command.StartsWith('gh release create v9.9.9 --repo someone/winperf-mcp --draft --verify-tag --title "winperf-mcp 9.9.9" --notes-file ')) "[$command]"
     Expect 'the command never publishes' (-not ($d.Arguments -contains '--latest') -and ($d.Arguments -contains '--draft') -and -not ($d.Arguments -contains '--prerelease')) ''
@@ -254,12 +288,12 @@ if ($SelfTest) {
     Expect 'an rc: no publisher line' (-not $notes.Contains('PUBLISHER')) ''
     Expect 'an rc: marked as a pre-release, still a draft' (($d.Arguments -contains '--prerelease') -and ($d.Arguments -contains '--draft')) ''
     Expect 'an rc: the title says it is a test' (($d.Arguments -contains 'winperf-mcp 9.9.9 (v9.9.9-rc1, a test)')) ''
+    $json = [System.IO.File]::ReadAllText((Join-Path $rc.OutDir 'server.json')) | ConvertFrom-Json
+    Expect 'an rc: server.json carries the rc''s own version and address (it is never published to the registry)' ($json.version -ceq '9.9.9-rc1' -and $json.packages[0].identifier.Contains('/download/v9.9.9-rc1/')) "[$($json.version)]"
 
     # an rc of a version whose section still says what no run has shown: the notes carry it
     $rc = $base.Clone(); $rc.Tag = 'v9.9.4-rc1'; $rc.OutDir = Join-Path $dir 'out-rc-not-yet'
-    $rc.Setup = Join-Path $dir 'winperf-mcp-setup-9.9.4.exe'
-    [System.IO.File]::WriteAllBytes($rc.Setup, [System.Text.Encoding]::ASCII.GetBytes('the setup of 9.9.4'))
-    $rc.SetupSha256 = Sha256 $rc.Setup
+    Use-Version $rc '9.9.4'
     $d = New-Draft $rc
     $notes = [System.IO.File]::ReadAllText($d.Notes, [System.Text.Encoding]::UTF8)
     Expect 'an rc: a section that says "Not yet shown by any run" is carried as it is' ($notes.Contains('**Not yet shown by any run** when this was written: the gate.')) ''
@@ -273,6 +307,9 @@ if ($SelfTest) {
         'a repository that is not owner/name'     = @{ Change = @{ Repo = 'someone/winperf-mcp --latest' }; Want = 'not named as owner/name' }
         'the setup is not the verified file'      = @{ Change = @{ SetupSha256 = ('0' * 64) }; Want = 'is not the file the signing job verified' }
         'the zip is not the checked file'         = @{ Change = @{ SkillSha256 = ('f' * 64) }; Want = 'is not the file that was packed and checked' }
+        'the bundle is not the checked file'      = @{ Change = @{ BundleSha256 = ('e' * 64) }; Want = 'is not the bundle that was packed and checked' }
+        'the bundle is missing'                   = @{ Change = @{ Bundle = (Join-Path $dir 'nothing-here.mcpb') }; Want = 'a file to attach is not there' }
+        'the bundle is named for another version' = @{ Change = @{ Bundle = 'other-name' }; Want = 'the bundle is named winperf-mcp-9\.9\.8\.mcpb, and the tag says winperf-mcp-9\.9\.9\.mcpb' }
         'a SHA-256 in capitals or too short'      = @{ Change = @{ SetupSha256 = 'ABC' }; Want = 'not 64 lowercase hex digits' }
         'the tag names another version'           = @{ Change = @{ Tag = 'v9.9.8' }; Want = 'the tag says winperf-mcp-setup-9\.9\.8\.exe' }
         'the changelog has no such section'       = @{ Change = @{ Tag = 'v9.9.5'; Setup = '9.9.5' }; Want = 'has no section for this version' }
@@ -285,16 +322,16 @@ if ($SelfTest) {
         $try.OutDir = Join-Path $dir 'out-refused'
         foreach ($k in $refusals[$label].Change.Keys) { $try[$k] = $refusals[$label].Change[$k] }
         # a version given as Setup: a setup of that name is made, so that the changelog is what stops it
-        if ($try.Setup -match '^\d+\.\d+\.\d+$') {
-            $other = Join-Path $dir "winperf-mcp-setup-$($try.Setup).exe"
-            [System.IO.File]::WriteAllBytes($other, [System.Text.Encoding]::ASCII.GetBytes('another setup'))
-            $try.Setup = $other
-            $try.SetupSha256 = Sha256 $other
+        if ($try.Setup -match '^\d+\.\d+\.\d+$') { Use-Version $try $try.Setup }
+        if ($try.Bundle -eq 'other-name') {
+            $try.Bundle = Join-Path $dir 'winperf-mcp-9.9.8.mcpb'
+            [System.IO.File]::WriteAllBytes($try.Bundle, [System.Text.Encoding]::ASCII.GetBytes('a bundle of another version'))
+            $try.BundleSha256 = Sha256 $try.Bundle
         }
         $said = ''
         try { $null = New-Draft $try; $said = '(it was not refused)' } catch { $said = $_.Exception.Message }
         Expect "refused: $label" ($said -match $refusals[$label].Want) "-> $said"
-        if ($label -match 'verified|checked|no run has shown') { Expect "  and nothing was written for it" (-not (Test-Path (Join-Path $dir 'out-refused'))) '' }
+        if ($label -match 'verified|checked|no run has shown|another version') { Expect "  and nothing was written for it" (-not (Test-Path (Join-Path $dir 'out-refused'))) '' }
     }
     # the last section of a file, with no heading after it
     $last = Get-ChangelogSection $sample '9.9.6'
@@ -306,13 +343,13 @@ if ($SelfTest) {
     Expect 'a checksums file in capitals, with CRLF and a file missing is refused for each' (($found -join '|') -match 'carriage return' -and ($found -join '|') -match 'not <64 lowercase' -and ($found -join '|') -match 'does not list winperf-diagnostics-skill\.zip') "-> $($found -join ' | ')"
 
     if ($script:failedCount -gt 0) { "release files self-test: $($script:failedCount) check(s) WRONG"; exit 1 }
-    'release files self-test: ok (a release, two rcs, 13 refusals, the changelog''s last section, a wrong checksums file)'
+    'release files self-test: ok (a release with its server.json, two rcs, 16 refusals, the changelog''s last section, a wrong checksums file)'
     exit 0
 }
 
 try {
     if (-not $Changelog) { $Changelog = Join-Path $root 'CHANGELOG.md' }
-    $p = @{ Tag = $Tag; Repo = $Repo; Setup = (Full $Setup); SetupSha256 = $SetupSha256; SkillZip = (Full $SkillZip); SkillSha256 = $SkillSha256; Exe = (Full $Exe); Changelog = (Full $Changelog); OutDir = (Full $OutDir) }
+    $p = @{ Tag = $Tag; Repo = $Repo; Setup = (Full $Setup); SetupSha256 = $SetupSha256; SkillZip = (Full $SkillZip); SkillSha256 = $SkillSha256; Bundle = (Full $Bundle); BundleSha256 = $BundleSha256; Exe = (Full $Exe); Changelog = (Full $Changelog); OutDir = (Full $OutDir) }
     if (-not $p.OutDir) { throw 'give -OutDir <dir>' }
     $d = New-Draft $p
     "the tag $Tag is version $($d.Version)$(if ($d.IsRc) { ', a test of the pipeline (pre-release)' })"

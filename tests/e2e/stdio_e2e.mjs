@@ -689,6 +689,43 @@ scenarios.push(async () => {
   }
 });
 
+// 0.14.1: --bundle, what an AI app's bundle passes. It stands for --no-service and --no-log-file,
+// server_info says so in two fields, history says what is true for a bundle's person (who cannot
+// remove an option), network_latency is not there, and it goes with nothing a bundle must not be.
+scenarios.push(async () => {
+  const input = [
+    line({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: META } }),
+    line({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "server_info", arguments: {}, _meta: META } }),
+    line({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "history", arguments: {}, _meta: META } }),
+  ].join("");
+  const r = await runArgs(["--stdio", "--bundle"], input);
+  const m = r.out.split("\n").filter((x) => x.trim() !== "").map((x) => JSON.parse(x));
+  const info = m.find((x) => x.id === 2)?.result?.structuredContent;
+  const names = (m.find((x) => x.id === 1)?.result?.tools ?? []).map((t) => t.name);
+  check(r.code === 0 && names.length > 0 && !names.includes("network_latency"), `bundle: tools listed without network_latency (${names.length})`);
+  check(info?.data?.process?.from_bundle === true && info?.data?.process?.uses_service === false && info?.data?.service === undefined &&
+        info?.via_service === false, "bundle: server_info says from_bundle, not uses_service, and has no service section");
+  const said = m.find((x) => x.id === 3)?.result?.content?.[0]?.text ?? "";
+  check(m.find((x) => x.id === 3)?.result?.isError === true &&
+        /was installed in an AI app as a bundle, and a bundle never uses the service\. The other tools work\./.test(said) &&
+        /choose "With the background service"\.$/.test(said) && !/Remove|--no-service|\.md/.test(said),
+        `bundle: history says what is true for a bundle (${said.slice(0, 200)})`);
+  check(/started from an AI app's bundle \(--bundle\)/.test(r.err), "bundle: logged");
+
+  // the same front-end without --bundle says so too
+  const plain = await runArgs(["--stdio", "--no-service"], input);
+  const pi = plain.out.split("\n").filter((x) => x.trim() !== "").map((x) => JSON.parse(x)).find((x) => x.id === 2)?.result?.structuredContent;
+  check(pi?.data?.process?.from_bundle === false && pi?.data?.process?.uses_service === false, "no-service: from_bundle false, uses_service false");
+
+  for (const args of [["--service"], ["--log-file", "bundle-e2e-must-not-exist.log"], ["--enable-ping"],
+                      ["--enable-ping", "--ping-public", "192.0.2.1"], ["--dump", "route"], ["--install-service"],
+                      ["--uninstall-service"], ["--process-events", "on"], ["--etw-access", "show"], ["--verify-install"]]) {
+    const b = await runArgs(["--bundle", ...args]);
+    check(b.code === 2 && b.out === "", `--bundle ${args.join(" ")}: exit ${b.code}`);
+  }
+  check(!existsSync("bundle-e2e-must-not-exist.log"), "--bundle --log-file: no file was made");
+});
+
 for (const s of scenarios) await s();
 if (failures) {
   console.error(`${failures} failure(s)`);

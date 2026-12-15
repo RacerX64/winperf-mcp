@@ -228,10 +228,10 @@ All tools carry the annotations `readOnlyHint: true`, `destructiveHint: false`,
   (`recent_events`' `logs` and `event_ids`), an empty list counts as not given too;
   `providers`, which may be empty, is unchanged. The key must still be a known one: an unknown
   key is refused whatever its value. Before 0.14.0 a `null` was a wrong type and the call was
-  refused; a client may send `null`, or an empty list, for an input it leaves out. Claude
-  desktop's chat does something else: it sends each input's default from the schema with
-  every call (read from its log, 2026-12-14). See `recent_events`, `messages_of`, for the
-  one place where that matters in 0.14.0. This is not clamping, so the rule for identifiers stands. It changes what
+  refused; a client may send `null`, or an empty list, for an input it leaves out. A client
+  may do something else as well: on the test laptop on 2026-12-14 a client sent inputs at
+  their defaults that the assistant had not given. See `recent_events`, "`logs` beside
+  `messages_of`", for the one place where that mattered. This is not clamping, so the rule for identifiers stands. It changes what
   the server accepts, not what it returns: `schema_version` stays 7, and the input schemas
   are unchanged (they still give each input's one type).
 - Rates are rounded the same way in every tool: `cpu_pct_total` to 3 decimals,
@@ -1169,7 +1169,7 @@ loaded. The Security log is not readable through this tool. `window_ms_actual` i
     messages of quote marks, each written twice): 5 messages, 10 867 characters
     (`test_recent_events`). Without `messages_of` the three keys are null. `severity` still
     applies: informational events need `severity: info`.
-    **`logs` beside `messages_of` (since 0.14.1; form C, the design reviewer, 2026-12-15).**
+    **`logs` beside `messages_of` (since 0.14.1; the design reviewer, 2026-12-15).**
     `logs` is not needed with `messages_of`. If it is given, the call is answered when `logs`
     includes the group's log, or when it is the schema's default (System and Application, in
     either order). Only the group's own log is read either way. Any other `logs` is refused

@@ -181,35 +181,54 @@ function Build-ServerJson([string]$version, [string]$description, [string]$ident
 # a full pipe; it is ended after 30 seconds.
 function Invoke-Program([string]$exe, [string]$arguments, [string]$inputText) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $exe
-    $psi.Arguments = $arguments
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
-    $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
-    $p = New-Object System.Diagnostics.Process
-    $p.StartInfo = $psi
-    [void]$p.Start()
-    $outTask = $p.StandardOutput.ReadToEndAsync()
-    $errTask = $p.StandardError.ReadToEndAsync()
-    # (as bytes, to the stream itself: the text writer of Windows PowerShell 5.1 can put a byte
-    # order mark in front when the console's code page is UTF-8, and the program would read it
-    # as the beginning of the first message)
-    if ($inputText) {
-        $bytes = [System.Text.Encoding]::ASCII.GetBytes($inputText)
-        $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-        $p.StandardInput.BaseStream.Flush()
+    # The input reaches the program from a file, through cmd's "<", and not through this
+    # shell. Windows PowerShell 5.1 writes a byte order mark into a started program's input at
+    # the moment it starts it, when the console's code page is UTF-8 (65001): the program then
+    # reads three bytes in front of the first message and refuses it. Seen in CI run
+    # 49652969746 and on the owner's PC after "chcp 65001" (2026-12-15). A file has no such
+    # writer in between. (Outside Windows there is no cmd, and PowerShell 7 writes no mark.)
+    $inFile = $null
+    if ($inputText -and $env:OS -eq 'Windows_NT') {
+        $inFile = [System.IO.Path]::GetTempFileName()
+        if ("$exe$inFile" -match '["%]') { throw "a path holds a quotation mark or a percent sign, and the program cannot be given its input from a file: $exe" }
+        [System.IO.File]::WriteAllBytes($inFile, [System.Text.Encoding]::ASCII.GetBytes($inputText))
+        $psi.FileName = $env:ComSpec
+        $psi.Arguments = '/d /s /c ""' + $exe + '" ' + $arguments + ' < "' + $inFile + '""'
+        $psi.RedirectStandardInput = $false
+    } else {
+        $psi.FileName = $exe
+        $psi.Arguments = $arguments
+        $psi.RedirectStandardInput = $true
     }
-    $p.StandardInput.Close()
-    if (-not $p.WaitForExit(30000)) {
-        try { $p.Kill() } catch { }
-        throw "the program did not end within 30 seconds: $exe $arguments"
+    try {
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        [void]$p.Start()
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        $errTask = $p.StandardError.ReadToEndAsync()
+        if ($psi.RedirectStandardInput) {
+            if ($inputText) {
+                $bytes = [System.Text.Encoding]::ASCII.GetBytes($inputText)
+                $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+                $p.StandardInput.BaseStream.Flush()
+            }
+            $p.StandardInput.Close()
+        }
+        if (-not $p.WaitForExit(30000)) {
+            try { $p.Kill() } catch { }
+            throw "the program did not end within 30 seconds: $exe $arguments"
+        }
+        $p.WaitForExit()
+        return @{ Code = $p.ExitCode; Out = $outTask.Result; Err = $errTask.Result }
+    } finally {
+        if ($inFile -and (Test-Path -LiteralPath $inFile)) { Remove-Item -LiteralPath $inFile -Force -ErrorAction SilentlyContinue }
     }
-    $p.WaitForExit()
-    return @{ Code = $p.ExitCode; Out = $outTask.Result; Err = $errTask.Result }
 }
 
 # What the given program says of itself: @{ Version; Tools = @( @{name; description} ... ) }.
@@ -231,7 +250,11 @@ function Get-ProgramFacts([string]$exe) {
         try { $msg = $line | ConvertFrom-Json } catch { continue }
         if ($msg.id -eq 2 -and $msg.result -and $msg.result.tools) { $tools = @($msg.result.tools) }
     }
-    if (-not $tools -or $tools.Count -eq 0) { throw 'the program did not answer tools/list with a list of tools' }
+    if (-not $tools -or $tools.Count -eq 0) {
+        $said = (($r.Out -replace '\s+', ' ').Trim())
+        if ($said.Length -gt 300) { $said = $said.Substring(0, 300) + ' ...' }
+        throw "the program did not answer tools/list with a list of tools. It answered: [$said]"
+    }
     $list = New-Object 'System.Collections.Generic.List[object]'
     foreach ($t in $tools) {
         if (-not $t.name -or -not $t.title) { throw "a tool has no name or no title: $($t | ConvertTo-Json -Compress -Depth 2)" }
@@ -404,6 +427,15 @@ function Write-ServerJson([string]$path, [string]$bundlePath, [string]$tag) {
 # ---- the modes ---------------------------------------------------------------------------
 if ($SelfTest) {
     try { $facts = Get-ProgramFacts $Program } catch { "bundle self-test: $($_.Exception.Message)"; exit 1 }
+    # Once more with the console's input set to UTF-8, the case that failed in CI.
+    $was = $null
+    $set = $false
+    try { $was = [Console]::InputEncoding; [Console]::InputEncoding = [System.Text.Encoding]::UTF8; $set = $true } catch { $set = $false }
+    if ($set) {
+        try { $again = Get-ProgramFacts $Program } catch { "bundle self-test: with the console's input as UTF-8: $($_.Exception.Message)"; exit 1 } finally { [Console]::InputEncoding = $was }
+        if ($again.Tools.Count -ne $facts.Tools.Count) { "bundle self-test: with the console's input as UTF-8 the program offers $($again.Tools.Count) tool(s), and $($facts.Tools.Count) without"; exit 1 }
+        "bundle self-test: the same $($again.Tools.Count) tool(s) with the console's input set to UTF-8"
+    } else { 'bundle self-test: there is no console here whose input could be set to UTF-8, so that case was not run' }
     $programBytes = [System.IO.File]::ReadAllBytes($Program)
     $dir = $SelfTest
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }

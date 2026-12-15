@@ -6,6 +6,10 @@ slow?", the assistant can look: what is using the processor, the memory, the dis
 network right now, what Windows has logged, what starts with Windows, and what changed. The
 tools only read. It sends nothing over the network unless you switch on its one optional test.
 
+![Claude desktop answering "Why is my PC slow?" after using winperf: memory commitment at 96% of its limit with Chrome the biggest consumer, a list of what looks healthy, what it could not see, and three next steps.](docs/images/sample-answer.png)
+
+A real answer to "Why is my PC slow?" on the owner's PC (Claude desktop, 2026-12-15).
+
 **Public beta, version 0.14.0**, published on 2026-12-15.
 [The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest) has the
 installer; "Download" below says how to check it before you run it.

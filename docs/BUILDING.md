@@ -729,7 +729,10 @@ the same script as a dry run on its own unsigned files.
 - immutable releases: what is locked when the owner publishes.
 
 **Rebuilding the skill's zip from a tag, to compare it with the release's.** The same tree
-gives the same bytes: each entry is dated with the commit's time and nothing is compressed.
+gives the same bytes: each entry is dated with the commit's time, and the text is stored as
+it is, not compressed. Windows PowerShell 5.1, which packs the release, wraps the stored
+text in 5 bytes, so the zip is the skill's file plus 159 bytes (seen on 0.14.0's zip: 13,165
+and 13,324).
 In a clone, with the tag checked out, in Windows PowerShell:
 ```
 git checkout v0.14.0

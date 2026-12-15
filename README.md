@@ -71,9 +71,9 @@ skills, begin your question with "Use winperf to ...".
 | Runs when no AI app is open | no | yes |
 | "What happened ten minutes ago?" (the last hour, kept in memory) | no | yes |
 | Exactly which programs started and stopped | no | only if you tick "Record when programs start and stop" |
-| Facts about programs that belong to Windows itself | fewer | more, not all (measured on the release's own files at the gate; numbers follow) |
+| Facts about programs that belong to Windows itself | fewer | more, not all (the guide has the numbers) |
 | Another person's programs, when two people are signed in | names and how busy they are; nothing that needs a program opened | the same now; the last hour covers them like every program (names, how busy, and starts and stops if you tick the recording option) |
-| Everything else the tools measure | the same | the same (measured on the release's own files at the gate; numbers follow) |
+| Everything else the tools measure | the same | the same (the guide has the numbers) |
 
 Whatever you choose, running the installer again switches to the other. The full table, with
 how each row is measured, is in [the guide](docs/INSTALL.md).
@@ -137,6 +137,9 @@ language. The measurements themselves are not expected to depend on it; that is 
 - **Graphics cards.** On NVIDIA cards: usage, memory, temperature, fan and power. On other
   cards: the adapter's name, how busy each of its engines is, and shared memory in use; no
   temperature, fan, power or clock speeds. Seen on one Intel adapter (Arc 140V, 2026-12-14).
+- **One request in Claude desktop.** In Claude desktop, as it was on 2026-12-14, the
+  assistant's request to list one kind of event's messages one by one is refused; it then
+  asks for those events another way. The fix is planned for 0.14.1.
 - **AI apps.** The installer sets up Claude desktop and Antigravity. Any other app that can
   start a local MCP server can be set up by hand (the guide).
 - **No update check and no self-update.** The program makes no update check and contacts no

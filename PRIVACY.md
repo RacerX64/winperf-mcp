@@ -60,6 +60,9 @@ background service, with the reduced rights described below. It reads:
   which.
 - **Startup programs and services:** what starts with Windows or when you sign in, from the same
   places Task Manager looks.
+- **Its own background service, one question:** when the background service does not answer, the
+  program asks Windows one thing about its own service, by its name: whether it is installed and
+  whether it is running. It asks about no other service for this, and changes nothing.
 - **Windows' event logs:** the System, Application and Setup logs (errors and warnings such as
   crashes, driver failures and restarts), and Windows' WMI activity log. **Never the Security
   log**, which records sign-ins.

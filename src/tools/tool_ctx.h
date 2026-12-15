@@ -76,6 +76,9 @@ typedef struct tool_service_view {
     char build_id[TOOL_SERVICE_TOKEN_CHARS];
     procev_report pev;            /* Phase 7: the service's process-event state, from its hello */
     int token_write_restricted;   /* D14: the service's own token is write-restricted: 0 not known, 1 yes, 2 no */
+    int registered;               /* 0.14.1: Windows has a service named winperf-mcp: 0 not asked or not known,
+                                   * 1 yes, 2 no. Asked only when state is "absent" */
+    const char *windows_state;    /* 0.14.1: Windows' state for it ("stopped", "running", ...); NULL when not read */
 } tool_service_view;
 
 /*

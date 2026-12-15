@@ -195,6 +195,34 @@
                 }
               ]
             },
+            "registered": {
+              "description": "0.14.1: whether Windows has a service named winperf-mcp, asked of Windows' service manager only when state is absent (nothing answered at the pipe). true: installed; with state absent it is not running or not answering yet (in the first minutes after Windows starts it has not started). false: not installed. null: not asked, because state is not absent, or Windows could not be asked.",
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "windows_state": {
+              "description": "0.14.1: Windows' own state for that service, when registered is true and the state was read; else null. With state absent, running or start_pending means the service is up and its pipe is not there yet: ask again shortly.",
+              "anyOf": [
+                {
+                  "enum": [
+                    "stopped",
+                    "start_pending",
+                    "running",
+                    "stop_pending",
+                    "paused"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "process_events": {
               "description": "Phase 7 (DESIGN D20): the service's process-event session, as the service reports it in its greeting now. null when the service sent none (an older service, or the service could not be reached). state running: the session delivers process starts and exits to the history; disabled: switched off (ProcessEvents is 0 or absent), history uses process snapshots; failed: switched on but not running, win_error and failed_step say why, and the service retries every 10 minutes.",
               "anyOf": [
@@ -277,6 +305,8 @@
             "build_id",
             "win_error",
             "token_write_restricted",
+            "registered",
+            "windows_state",
             "process_events"
           ]
         }

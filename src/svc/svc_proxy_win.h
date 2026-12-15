@@ -18,4 +18,9 @@ typedef struct svc_proxy_win {
 /* Set up `w`; afterwards `&w->proxy.remote` may be stored in tool_ctx.remote. */
 void svc_proxy_win_init(svc_proxy_win *w, wp_log *log);
 
+/* 0.14.1: what Windows' service manager says about the service `name`: registered or not, and
+ * its state. One read-only question (svc_proxy_win.c). The front-end asks it about SVC_NAME
+ * only, and only when the pipe did not answer; the name is a parameter for the test. */
+proxy_scm svc_proxy_win_scm(const wchar_t *name);
+
 #endif

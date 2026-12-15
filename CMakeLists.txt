@@ -874,6 +874,14 @@ if(WIN32)
     COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_SOURCE_DIR}/scripts/package-skill.ps1
             -SelfTest ${CMAKE_BINARY_DIR}/skill_zip)
   set_tests_properties(skill_zip PROPERTIES PASS_REGULAR_EXPRESSION "skill zip self-test: ok")
+  # 0.14.1: the bundle (.mcpb) and the registry's server.json as a release carries them. The
+  # manifest's version and tool list are asked of the program just built, started as a bundle
+  # starts it; the checks are shown refusing wrong bundles and wrong server.json files
+  # (scripts/package-bundle.ps1).
+  add_test(NAME bundle_zip
+    COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_SOURCE_DIR}/scripts/package-bundle.ps1
+            -SelfTest ${CMAKE_BINARY_DIR}/bundle_zip -Program $<TARGET_FILE:winperf-mcp>)
+  set_tests_properties(bundle_zip PROPERTIES PASS_REGULAR_EXPRESSION "bundle self-test: ok")
   # What a release holds besides the setup, and the command that creates its draft
   # (installer/ci/draft-release.ps1. Phase 14): SHA256SUMS.txt, the notes from a sample
   # changelog, an -rc tag, and every refusal. Nothing is created: the test never calls gh.

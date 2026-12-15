@@ -91,7 +91,7 @@ foreach(p docs/STATUS.md docs/ROADMAP.md README.md PRIVACY.md LICENSE)
 endforeach()
 foreach(p .github/workflows/ci.yml .gitattributes CMakeLists.txt CMakePresets.json
           cmake/build_id.cmake docs/schemas/history.output.json scripts/pipe-limits.ps1
-          scripts/ci-msvc-env.ps1 scripts/package-skill.ps1 skills/winperf-diagnostics/SKILL.md
+          scripts/ci-msvc-env.ps1 scripts/package-skill.ps1 scripts/package-bundle.ps1 skills/winperf-diagnostics/SKILL.md
           src/main.c tests/lint.cmake tests/fuzz/README.md third_party/yyjson/yyjson.c)
   ci_skipped("${p}" s)
   if(s)
@@ -115,7 +115,8 @@ endforeach()
 # ---- 3. no build script, test or CI step names a file under a skipped path
 file(GLOB hash_files "${ROOT}/CMakeLists.txt" "${ROOT}/cmake/*.cmake" "${ROOT}/tests/*.cmake"
      "${ROOT}/.github/workflows/*.yml" "${ROOT}/scripts/pipe-limits.ps1"
-     "${ROOT}/scripts/ci-msvc-env.ps1" "${ROOT}/scripts/package-skill.ps1")
+     "${ROOT}/scripts/ci-msvc-env.ps1" "${ROOT}/scripts/package-skill.ps1"
+     "${ROOT}/scripts/package-bundle.ps1")
 file(GLOB_RECURSE c_files "${ROOT}/tests/*.mjs" "${ROOT}/tests/*.c" "${ROOT}/tests/*.h")
 set(scanned 0)
 foreach(f IN LISTS hash_files c_files)

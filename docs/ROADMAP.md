@@ -850,7 +850,7 @@ once more; that repetition is what guarantees one build for the service and the 
   warning. The program inside a bundle is the same signed program.
 - **Maintenance:** GitHub warns that actions used by the workflow target an older Node.js.
 
-## Phase 14 — The first public release  (built in the private repository 2026-12-13; the public repository, `v0.14.0-rc1`, `v0.14.0` and the gate on the second laptop 2026-12-14; publication is ahead: `build\p14-plan.md`)
+## Phase 14 — The first public release  (built in the private repository 2026-12-13; the public repository, `v0.14.0-rc1`, `v0.14.0` and the gate on the second laptop 2026-12-14; published 2026-12-15; summary: `docs/PHASE14_SUMMARY.md`)
 
 Collected from what Phase 13 recorded; nothing here is newly decided. The records above, under
 Phase 13, hold the detail.

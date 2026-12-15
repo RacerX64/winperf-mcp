@@ -41,6 +41,12 @@ The [latest release](../../../releases/latest) has:
 - `winperf-diagnostics-skill.zip`, an optional skill for your assistant (section 6);
 - `SHA256SUMS.txt`, the SHA-256 of each file.
 
+The release's page lists three more things, which GitHub adds by itself: two "Source code"
+archives, and a "Release attestation". The attestation is GitHub's own record of the release
+(its tag, its commit and its files) in a form that can be verified; GitHub describes it under
+[Immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
+None of the three is in `SHA256SUMS.txt`, and installing needs none of them.
+
 **Check the download.** In PowerShell, in the folder you downloaded to:
 
 ```

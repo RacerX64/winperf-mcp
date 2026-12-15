@@ -951,8 +951,8 @@ three times of three. In Phase 12 it was answered in Claude desktop on the owner
 (`docs/CLIENTS.md`: the questions of 2026-12-05 and the re-check of Phase 12a list
 `messages_of` calls with their answers), so what the app sends may have changed since; not
 established. After a refusal the assistant asks by event id, which gives a group's count
-and newest message and not each message. 0.14.0 is to be published with this as a stated
-known limit.
+and newest message and not each message. 0.14.0 was published on 2026-12-15 with this as a
+stated known limit.
 
 - **To decide:** the schema loses the default of `logs` (the code keeps it), or `messages_of`
   wins over `logs`.

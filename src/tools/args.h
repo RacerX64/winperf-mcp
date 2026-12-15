@@ -90,6 +90,14 @@ wp_status arg_string(arg_reader *r, const char *name, size_t max_bytes, const ch
  * results never reach the log. `names` (this PC's names) may be NULL: A1 and A5 are skipped. */
 void args_describe(yyjson_val *args, char *dst, size_t cap, const ev_names *names);
 
+/* 0.14.1: the lists and objects among the arguments, written out, for a second log line that only
+ * --log-level debug writes (args_full.c): ` logs=["System","Application"] messages_of={log="System"
+ * provider="X" event_id=7045}`. Every text item, key and text value goes through args_echo, as a
+ * text input does in args_describe; numbers, true, false and null as they are; a list or an object
+ * inside one as [..] or {..}. A pair that does not fit whole is left out with all after it. "" when
+ * `args` holds no list and no object, or is not an object. */
+void args_describe_lists(yyjson_val *args, char *dst, size_t cap, const ev_names *names);
+
 /* Text a client sent, for a log line (Phase 12a item 5, L2 and L3): the event-text masks
  * (ev_mask_text) on the first ARGS_MASK_MAX bytes, then cleaned and cut at `max_bytes`, so
  * nothing maskable is cut in half before it is masked, then masked again (a cut can make a name

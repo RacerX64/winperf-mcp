@@ -16,7 +16,9 @@
  *     kept there): never longer, idempotent, UTF-8 kept valid, nothing left in a name position;
  *   - the log and terminal paths (Phase 12a item 5): args_echo (a logged input or client name:
  *     mask, clean, cut at 64 bytes, mask) and svc_mask_line (an installer line) are idempotent and
- *     leave nothing in a name position.
+ *     leave nothing in a name position;
+ *   - the two log lines as written (0.14.1: args_describe, and at debug args_describe_lists): the
+ *     finished line leaves nothing in a name position and is unchanged by masking it again.
  * Seeds: the shapes of the owner's survey (with invented names and documentation addresses) and
  * the unit tests.
  */
@@ -50,6 +52,18 @@ static int valid_utf8(const char *p, size_t n)
         i += more + 1u;
     }
     return 1;
+}
+
+/* Is `text` unchanged when it is masked once more? The copy is compared by length, never read as
+ * a string: ev_mask_text returns the new length and writes no ending zero (MSVC's /analyze, C6054). */
+static int same_after_masking(const char *text)
+{
+    static char again[256];
+    size_t n = strlen(text), m;
+    if (n >= sizeof again) return 0;
+    memcpy(again, text, n);
+    m = ev_mask_text(again, n, &NAMES, NULL);
+    return m == n && memcmp(again, text, n) == 0;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -102,6 +116,33 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         memcpy(again, line, strlen(line) + 1u);
         (void)svc_mask_line(again, &NAMES);
         if (strcmp(line, again) != 0 || ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
+    }
+    {
+        /* 0.14.1: the same text as a value and as an item of a list, in the two log lines as they
+         * are written (args_describe and, at debug, args_describe_lists). Checked on the finished
+         * line, not on the piece: the closing quote after "FAKEPC\\" makes a name position that
+         * the piece alone does not have. Nothing is left in a name position, and masking the line
+         * again changes nothing. */
+        static char line[256], lists[256];
+        yyjson_mut_doc *md = yyjson_mut_doc_new(NULL);
+        yyjson_mut_val *root = yyjson_mut_obj(md), *list = yyjson_mut_arr(md);
+        yyjson_doc *d = NULL;
+        if (md != NULL && root != NULL && list != NULL &&
+            yyjson_mut_obj_add_strncpy(md, root, "s", (const char *)data, size) &&
+            yyjson_mut_arr_add_strncpy(md, list, (const char *)data, size) &&
+            yyjson_mut_obj_add_val(md, root, "x", list)) {
+            d = yyjson_mut_val_imut_copy(root, NULL);
+        }
+        if (d != NULL) {
+            args_describe(yyjson_doc_get_root(d), line, sizeof line, &NAMES);
+            args_describe_lists(yyjson_doc_get_root(d), lists, sizeof lists, &NAMES);
+            if (ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
+            if (ev_count_pc_names(lists, strlen(lists), &NAMES) != 0u) abort();
+            if (!same_after_masking(line) || !same_after_masking(lists)) abort();
+            if (strncmp(line, " s=\"", 4) != 0 || strncmp(lists, " x=[\"", 5) != 0) abort(); /* both were written */
+        }
+        yyjson_doc_free(d);
+        yyjson_mut_doc_free(md);
     }
     return 0;
 }

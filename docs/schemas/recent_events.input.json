@@ -93,7 +93,7 @@
         "event_id"
       ],
       "additionalProperties": false,
-      "description": "One group's own messages, newest first, in messages (groups is then empty). Not with logs, providers or event_ids. Allows minutes_back up to 30 days; severity still applies (info for informational events)."
+      "description": "One group's own messages, newest first, in messages (groups is then empty). logs is not needed with it; if given, it must include this group's log. Not with providers or event_ids. Allows minutes_back up to 30 days; severity still applies (info for informational events)."
     },
     "max_messages": {
       "type": "integer",

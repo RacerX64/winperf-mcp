@@ -7,6 +7,7 @@
  * other software, which the tool's description says.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include "core/timefmt.h"
 #include "tools/recent_events_parts.h"
@@ -83,4 +84,62 @@ wp_status re_add_log_reach(tool_call *call, envelope *env, const ev_log_result r
         }
     }
     return yyjson_mut_obj_add_val(doc, env->data, "log_reach", arr) ? WP_OK : WP_ERR_NOMEM;
+}
+
+/* ---- the logs input (0.14.1) ------------------------------------------------------------ */
+
+wp_status re_read_logs(arg_reader *r, bool logs[EV_LOG_COUNT], size_t *count)
+{
+    const char *items[EV_LOG_COUNT];
+    size_t lens[EV_LOG_COUNT];
+    size_t i, k;
+    wp_status st;
+    *count = 0;
+    if ((st = arg_string_list(r, "logs", 1, EV_LOG_COUNT, items, lens, count)) != WP_OK) {
+        return st;
+    }
+    for (i = 0; i < *count; i++) {
+        for (k = 0; k < EV_LOG_COUNT; k++) { /* exact names, as the schema lists them */
+            if (strlen(ev_log_names[k]) == lens[i] && memcmp(ev_log_names[k], items[i], lens[i]) == 0) break;
+        }
+        if (k == EV_LOG_COUNT) {
+            (void)snprintf(r->error, sizeof r->error,
+                           "invalid input logs: items must be System, Application or Setup "
+                           "(the Security log is not readable through this tool)");
+            return WP_ERR_INVALID;
+        }
+        logs[k] = true;
+    }
+    return WP_OK;
+}
+
+void re_default_logs(bool logs[EV_LOG_COUNT])
+{
+    logs[EV_LOG_SYSTEM] = true;
+    logs[EV_LOG_APPLICATION] = true;
+}
+
+/* C note: a `bool` array cannot be compared with == as a whole in C (that would compare two
+ * addresses), so the two sets are compared item by item in a loop. */
+wp_status re_logs_beside_messages_of(arg_reader *r, size_t own_log)
+{
+    bool given[EV_LOG_COUNT], def[EV_LOG_COUNT];
+    size_t count = 0, k;
+    bool is_default = true;
+    wp_status st;
+    memset(given, 0, sizeof given);
+    memset(def, 0, sizeof def);
+    if ((st = re_read_logs(r, given, &count)) != WP_OK || count == 0) {
+        return st; /* a wrong logs is refused as it is without messages_of; not given is fine */
+    }
+    re_default_logs(def);
+    for (k = 0; k < EV_LOG_COUNT; k++) {
+        if (given[k] != def[k]) is_default = false;
+    }
+    if (given[own_log] || is_default) {
+        return WP_OK;
+    }
+    (void)snprintf(r->error, sizeof r->error,
+                   "invalid input logs: with messages_of, logs must include messages_of's log or be left out");
+    return WP_ERR_INVALID;
 }

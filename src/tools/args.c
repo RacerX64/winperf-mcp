@@ -336,7 +336,8 @@ void args_log_names(const struct tool_ctx *ctx, ev_names *out)
     if (ctx != NULL && ctx->ops != NULL && ctx->ops->pc_names != NULL) ctx->ops->pc_names(out);
 }
 
-void args_describe(yyjson_val *args, char *dst, size_t cap, const ev_names *names)
+/* The pairs, each key and each text value masked by args_echo. */
+static void describe_pairs(yyjson_val *args, char *dst, size_t cap, const ev_names *names)
 {
     yyjson_val *key, *val;
     size_t i, max, used = 0;
@@ -371,4 +372,19 @@ void args_describe(yyjson_val *args, char *dst, size_t cap, const ev_names *name
         }
         used += (size_t)n;
     }
+}
+
+void args_describe(yyjson_val *args, char *dst, size_t cap, const ev_names *names)
+{
+    size_t n;
+    if (cap == 0) {
+        return;
+    }
+    describe_pairs(args, dst, cap, names);
+    /* 0.14.1: once more over the finished text. A value that ends in this PC's name and a
+     * backslash is no name position by itself and became one when the closing quote was written
+     * after it (name="x FAKEPC\"), so the name stayed in the log line: since 0.12.1, when the
+     * masks came to this line. Masking never lengthens, and a second pass changes nothing. */
+    n = ev_mask_text(dst, strlen(dst), names, NULL);
+    dst[n] = '\0';
 }

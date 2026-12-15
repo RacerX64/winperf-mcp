@@ -766,6 +766,55 @@ claude.ai (its file is in `%APPDATA%\Claude`), Antigravity. Details:
   after 66ms"; DISTRIBUTION_NOTES). The installer does not edit it and says so on its apps screen.
 - **Still owed:** Antigravity's checks of Phases 10 to 12a and the iCUE re-ask (below).
 
+### 0.14.1: `messages_of` and a client that sends defaults; the look on the owner's PC (2026-12-15)
+
+**What was seen on which install.** Both PCs ran Claude desktop 19.9903.1 on 2026-12-15: the
+owner's PC the Microsoft Store package (19.9903.1.0), the test laptop Claude's own installer
+(not from the Store). On both, Claude desktop keeps its logs under `%LOCALAPPDATA%\Claude\logs`;
+`mcp-server-winperf.log` there holds this program's own log lines and no raw request (on the
+owner's PC inferred from an equal count of lines, 97 and 97; on the laptop searched twice).
+
+- **The laptop, 2026-12-14 (0.14.0, the gate):** the app's window showed a `recent_events`
+  call with three inputs (minutes back 60, severity info, `messages_of`); the program's line
+  for that call had seven: `minutes_back=60 severity="info" logs=[..] top_n=20
+  messages_of={..} max_messages=5 fold=true`, in the order of the input schema. Four inputs
+  were added after the assistant's request, the visible ones at the schema's defaults. Refused,
+  three calls of three. What `logs` held is inferred (the default), not read.
+- **The owner's PC, 2026-12-04 to 2026-12-15 (0.13.0 installed):** 97 `messages_of` calls in
+  the program's log, none with `logs`, `top_n` or any other input at its default; the inputs
+  in alphabetical order. All answered. The "before" of this look: two questions on
+  2026-12-15, 16:02 to 16:04 UTC, fifteen `messages_of` calls, for example
+  `max_messages=50 messages_of={..} minutes_back=43200 severity="info"`.
+- Why the two differ is not established. Not the app's version.
+
+**The look, before the merge** (branch `fix/messages-of-defaults` at bd502a9, release build
+`4916746206a440e8`; a copy of the build started by the `winperf` entry with `--no-service
+--log-level debug` and its own log file; the installed 0.13.0 and the service not touched; the
+configuration file put back from a backup with an equal SHA-256, and `server_info` then gave
+0.13.0 with the service running). One new chat, 17:05 UTC:
+
+**Q** *"First call server_info and tell me the server's version, its build_id and the
+service's state. Then list each message of the Service Control Manager event 7045 in the
+System log from the last 30 days."* Calls, from the test copy's log: `server_info`, then
+`recent_events` four times (`fold=false max_messages=50 messages_of={..} minutes_back=43200
+severity="info"`, three of them with the cursor of the page before). No `logs` in any. The
+answer: version 0.14.0, the build id above, not through the service; 110 events listed, as in
+the "before".
+
+- **The debug line works in a real client:** after each of the four call lines,
+  `DEBUG call arguments of recent_events: messages_of={event_id=7045 log="System"
+  provider="Service Control Manager"}`. The keys inside `messages_of` arrive in alphabetical
+  order too.
+- **A call without `logs` is answered as before.**
+- **Not shown here, and not claimed:** that a call with `logs` beside `messages_of` is
+  answered in a real client. This PC's Claude desktop sends none. In CI the test
+  `all_defaults` sends the laptop's shape; in a real client it is the release candidate's
+  session on the laptop, with `--log-level debug` added to the laptop's entry.
+- The assistant said "server_info has no service-state field" for the copy started with
+  `--no-service`. That is as built: `service` is absent from `server_info` with that option
+  (its output schema says so). A bundle will start the program the same way, so the bundle's
+  design has to say what its user reads there.
+
 ## Claude desktop
 
 **Where the config is.** In the app: **Settings → Desktop app → Extensions → Local MCP

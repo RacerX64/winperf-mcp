@@ -345,6 +345,19 @@ static void test_describe_masked(void)
         args_echo(one, sizeof one, v, strlen(v), 64u, &pc);
         CHECK(strstr(one, "FAKEPC") == NULL);
     }
+    /* 0.14.1: a value ending in this PC's name and a backslash. Alone it is no name position; the
+     * closing quote of the log line made it one, and the name stayed in the line (0.12.1 to 0.14.0) */
+    {
+        static const char j2[] = "{\"name\":\"Microsoft FAKEPC\\\\\",\"n\":1}";
+        arena_init(&a, 1u << 20);
+        alc = json_arena_allocator(&a);
+        d = yyjson_read_opts((char *)j2, sizeof j2 - 1u, 0, &alc, NULL);
+        CHECK(d != NULL);
+        args_describe(yyjson_doc_get_root(d), out, sizeof out, &pc);
+        CHECK(strstr(out, "FAKEPC") == NULL && strstr(out, " n=1") != NULL);
+        CHECK_EQ_INT(ev_count_pc_names(out, strlen(out), &pc), 0);
+        arena_free(&a);
+    }
     /* the client's name and version (L3) */
     args_echo(one, sizeof one, "client of FAKEPC\\alice", strlen("client of FAKEPC\\alice"), 64u, &pc);
     CHECK(strcmp(one, "client of *\\*") == 0);

@@ -252,6 +252,15 @@ wp_status handle_tools_call(mcp_request *r)
         args_log_names(r->server->tools, &names);
         args_describe(args, described, sizeof described, &names);
         log_msg(r->server->log, LOG_INFO, "tools/call %s%s", tool->name, described);
+        if (r->server->log->level >= LOG_DEBUG) {
+            /* 0.14.1: at --log-level debug the items of a list or an object are written too,
+             * masked the same way (args_full.c). No line when the call has neither. */
+            char full[768];
+            args_describe_lists(args, full, sizeof full, &names);
+            if (full[0] != '\0') {
+                log_msg(r->server->log, LOG_DEBUG, "call arguments of %s:%s", tool->name, full);
+            }
+        }
     }
     st = tool_run(tool, &call); /* through the service, or in-process (tools/tool.h) */
     if (st != WP_OK) {

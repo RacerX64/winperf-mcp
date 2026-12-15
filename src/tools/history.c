@@ -22,6 +22,7 @@
 #include "tools/proc_rows.h"
 #include "tools/playbook.h"
 #include "tools/schemas.h"
+#include "tools/service_words.h" /* the installer's label, quoted in the bundle's message */
 #include "tools/tool.h"
 #include "tools/tool_ctx.h"
 
@@ -259,6 +260,14 @@ static wp_status handler(tool_call *call)
             return tool_fail(call, "history is not available: the background service is running but could not start "
                                    "keeping measurements. The other tools work without it. Make a --diagnostics file "
                                    "and report it.");
+        }
+        if (ctx != NULL && ctx->from_bundle) {
+            /* 0.14.1 (the design reviewer's wording, 2026-12-15): a bundle's person cannot remove
+             * an option, the bundle holds it. Nothing here says to remove the bundle. */
+            return tool_fail(call, "history needs the background service, and this copy of winperf-mcp was installed "
+                                   "in an AI app as a bundle, and a bundle never uses the service. The other tools "
+                                   "work. For history, install winperf-mcp with its installer and choose \""
+                                   WP_INSTALLER_SERVICE_CHOICE "\".");
         }
         return tool_fail(call, "history needs the background service, and this program was started with --no-service, "
                                "so it is not used. Remove that option from the AI app's entry for winperf.");

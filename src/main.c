@@ -60,6 +60,7 @@ typedef struct options {
     bool service;          /* --service */
     bool no_service;       /* --no-service: never use the service's pipe */
     bool no_log_file;      /* --no-log-file: no log file of its own (core/logfile.h) */
+    bool bundle;           /* --bundle (0.14.1): this copy is inside an AI app's bundle */
     int install;           /* 1 --install-service, 2 --uninstall-service, 0 neither */
     const char *allow_user;/* --allow-user */
     unsigned install_flags;/* --start, --wait-on-error (svc/svc_main.h), for the installer */
@@ -103,6 +104,7 @@ static int parse_args(int argc, char **argv, options *opt)
     opt->service = false;
     opt->no_service = false;
     opt->no_log_file = false;
+    opt->bundle = false;
     opt->install = 0;
     opt->install_flags = 0;
     opt->process_events = -1;
@@ -163,6 +165,8 @@ static int parse_args(int argc, char **argv, options *opt)
             opt->no_service = true;
         } else if (strcmp(a, "--no-log-file") == 0) {
             opt->no_log_file = true;
+        } else if (strcmp(a, "--bundle") == 0) {
+            opt->bundle = true;
         } else if (setup_is_action(a)) {
             if (i != 1) { /* D22: a setup action stands alone, first; no server option goes with it */
                 write_err("error: a setup action (--list-clients, --register-client, --unregister-client, --diagnostics, "
@@ -221,6 +225,22 @@ static int run(int argc, char **argv)
     parsed = parse_args(argc, argv, &opt);
     if (parsed != 0) {
         return parsed < 0 ? 2 : 0;
+    }
+    /* 0.14.1: --bundle is what an AI app's bundle passes (its manifest holds the arguments, which
+     * the person cannot edit). It stands for "never the service, no log file of its own", and
+     * goes with nothing that a bundle must not be: the service, a named log file, the network
+     * test, a dump, or any command that installs or sets up. Checked before anything runs. */
+    if (opt.bundle) {
+        if (opt.service || opt.log_file != NULL || opt.enable_ping || opt.ping_public != NULL || opt.dump_index != 0 ||
+            opt.install != 0 || opt.allow_user != NULL || opt.install_flags != 0 || opt.process_events >= 0 ||
+            opt.etw_access_index != 0 || opt.setup_index != 0 || opt.probe_index != 0) {
+            write_err("error: --bundle is for the copy inside an AI app's bundle. It goes with --stdio, --log-level and "
+                      "--gpu-vendor only: not with --service, --log-file, --enable-ping, --dump, or a set-up or "
+                      "install command\n");
+            return 2;
+        }
+        opt.no_service = true;
+        opt.no_log_file = true;
     }
     /* D21 (flags F2 and F6): the ping options belong to a client's server configuration only, and
      * a bad address stops the server here, before anything runs. */
@@ -304,9 +324,12 @@ static int run(int argc, char **argv)
     if (!opt.no_service) {
         svc_proxy_win_init(&proxy, &log);
         tools.remote = &proxy.proxy.remote; /* calls go through the service when it is there */
+    } else if (opt.bundle) {
+        log_msg(&log, LOG_INFO, "started from an AI app's bundle (--bundle): the service is never used and no log file is kept");
     } else {
         log_msg(&log, LOG_INFO, "service not used (--no-service): every tool runs in this process");
     }
+    tools.from_bundle = opt.bundle;
     tools.gpu_vendor_off = opt.gpu_vendor_off;
     if (opt.enable_ping) { /* D21: listed only now; the address itself is never logged */
         tools.gates |= TOOL_GATE_PING;

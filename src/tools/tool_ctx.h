@@ -153,6 +153,8 @@ typedef struct tool_ctx {
      * (NULL unless --enable-ping), and --ping-public's address, which is never printed or
      * logged. */
     unsigned gates;
+    bool from_bundle;          /* 0.14.1: started with --bundle, from an AI app's bundle: never the service
+                                * (remote is NULL), no log file. history and server_info say so */
     const ping_ops *ping;
     bool ping_public_set;
     ping_addr ping_public;

@@ -173,6 +173,10 @@ static wp_status server_info_handler(tool_call *call)
         !yyjson_mut_obj_add_uint(doc, process, "pid", platform_pid()) ||
         !yyjson_mut_obj_add_bool(doc, process, "elevated", platform_is_elevated()) ||
         !yyjson_mut_obj_add_str(doc, process, "mode", "stdio") ||
+        /* 0.14.1: does this process send calls to the service at all (not with --no-service or
+         * --bundle; `service`, below, is then absent), and was it started from an AI app's bundle */
+        !yyjson_mut_obj_add_bool(doc, process, "uses_service", call->ctx != NULL && call->ctx->remote != NULL) ||
+        !yyjson_mut_obj_add_bool(doc, process, "from_bundle", call->ctx != NULL && call->ctx->from_bundle) ||
 
         !yyjson_mut_obj_add_str(doc, protocol, "era", call->era) ||
         !yyjson_mut_obj_add_strcpy(doc, protocol, "version", call->protocol_version) ||

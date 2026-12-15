@@ -161,7 +161,8 @@ error. Reads no telemetry. `window_ms_actual` is always 0.
 {
   "server": {"name": "winperf-mcp", "version": "0.7.0", "build_id": "3f0c9a1e5b2d7c44",
              "build": "debug", "compiler": "MSVC 194435207", "asan": false, "arch": "x64"},
-  "process": {"pid": 1234, "elevated": false, "mode": "stdio"},
+  "process": {"pid": 1234, "elevated": false, "mode": "stdio",
+              "uses_service": true, "from_bundle": false},
   "service": {"state": "running", "pid": 4321, "version": "0.7.0",
               "build_id": "3f0c9a1e5b2d7c44", "win_error": 0, "token_write_restricted": true,
               "registered": null, "windows_state": null},
@@ -194,6 +195,16 @@ start: `true` when the token is write-restricted, `false` when it is not, `null`
 service answered or the one that did is another build or did not say. `false` is reported, not
 refused: the service keeps running, and `--verify-install` fails its check and asks for one
 restart of Windows.
+
+`process.uses_service` and `process.from_bundle` (0.14.1; two fields added, so
+`schema_version` stays 7; the design reviewer, 2026-12-15). `uses_service` is `false` when
+this process never sends a call to the service: started with `--no-service`, or from a bundle.
+The `service` object is then absent, as before, and this field says why an assistant finds
+none. `from_bundle` is `true` when the program was started with `--bundle`, the one argument
+an AI app's bundle passes: that copy never uses the service and keeps no log file, as
+`--no-service` and `--no-log-file` together, and offers no `network_latency`. `--bundle` is
+refused with `--service`, `--log-file`, `--enable-ping`, `--dump` and every set-up or install
+command.
 
 `service.registered` and `service.windows_state` (0.14.1; two fields added, so
 `schema_version` stays 7; the design reviewer, 2026-12-15). When nothing answers at the pipe
@@ -1510,11 +1521,12 @@ service manager says of the service (`service.registered`, section 0):
 | `wrong_session`, `unverified_owner` | history is not available: something on this PC answered in the background service's place and was not trusted, so nothing was sent to it. Run the --verify-install command shown on the installer's last screen and report what it says. |
 | `broken` | history is not available: the background service answered in a way this program could not use. Run the winperf-mcp installer; if this stays, make a --diagnostics file and report it. |
 
-Two more, without a state, when there is no ring to read:
+Three more, without a state, when there is no ring to read:
 
 | When | The message |
 |---|---|
 | the program was started with `--no-service` | history needs the background service, and this program was started with --no-service, so it is not used. Remove that option from the AI app's entry for winperf. |
+| the program was started with `--bundle`, from an AI app's bundle (0.14.1) | history needs the background service, and this copy of winperf-mcp was installed in an AI app as a bundle, and a bundle never uses the service. The other tools work. For history, install winperf-mcp with its installer and choose "With the background service". |
 | in the service, when its sampler did not start (its log says which of three causes; the `--diagnostics` file carries that line) | history is not available: the background service is running but could not start keeping measurements. The other tools work without it. Make a --diagnostics file and report it. |
 
 The quoted choice is the installer's own label: one constant (`src/tools/service_words.h`), and

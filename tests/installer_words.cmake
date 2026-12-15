@@ -45,7 +45,7 @@ else()
 endif()
 
 # ---- 2. the messages take the words from the constant
-foreach(rel "src/svc/svc_proxy.c")
+foreach(rel "src/svc/svc_proxy.c" "src/tools/history.c") # history.c: the bundle's message (0.14.1)
   file(READ "${ROOT}/${rel}" text)
   if(NOT text MATCHES "WP_INSTALLER_SERVICE_CHOICE")
     list(APPEND problems "${rel}: the message no longer uses WP_INSTALLER_SERVICE_CHOICE")

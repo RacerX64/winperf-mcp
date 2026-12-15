@@ -6,8 +6,9 @@ slow?", the assistant can look: what is using the processor, the memory, the dis
 network right now, what Windows has logged, what starts with Windows, and what changed. The
 tools only read. It sends nothing over the network unless you switch on its one optional test.
 
-**Public beta, version 0.14.0.** The first release is being tested: until it is published
-there is nothing to download yet.
+**Public beta, version 0.14.0**, published on 2026-12-15.
+[The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest) has the
+installer; "Download" below says how to check it before you run it.
 
 ![How it works: your AI assistant starts winperf-mcp on your PC and calls its tools; the program reads Windows' performance data, removes control characters and masks names and addresses in what other software wrote, and returns the result to the assistant, which sends it to its language model to write the answer. An optional Windows service, reached only by your account, keeps the last hour in memory.](docs/images/architecture-flow.gif)
 

@@ -193,12 +193,13 @@ Updated at the end of every phase. This is the handoff note between conversation
   **Later the same day: steps 6.7, 7 and 8 are done.** Pull request #1 merged (`main` at
   77d1f9d); `v0.14.0` tagged on it, signed and drafted (run 49376955895); the gate ran on
   the second laptop on the draft's own files, and the design reviewer's verdict is that it
-  is passed. 0.14.0 is to be published with one stated known limit: in Claude desktop
+  is passed. 0.14.0 was published on 2026-12-15 with one stated known limit: in Claude desktop
   `recent_events` refuses `messages_of`, because Claude desktop's chat sends the schema's
   default for `logs` with every call. No code changed after the tag; the fix is 0.14.1's
   first item (ROADMAP).
-  **Next: step 9 of the plan** (the owner writes the publisher's line and the known limit
-  into the draft's notes by hand, and publishes), then the signed-out download (10). Then
+  **Published 2026-12-15** (step 9): the owner wrote the publisher's line and the known
+  limit into the notes by hand and published; the release is marked Latest and Immutable.
+  **Next: step 10 of the plan**, the signed-out download, then the phase's wrap-up. Then
   Phase 15 (the announcement) and Phase 16 (other AI assistants; ROADMAP). 0.14.1: the
   `messages_of` fix first, then the bundle for Claude desktop.
 - **Phase 13 complete** (2026-12-11): distribution. The program's own set-up commands

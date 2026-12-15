@@ -54,6 +54,18 @@ static int valid_utf8(const char *p, size_t n)
     return 1;
 }
 
+/* Is `text` unchanged when it is masked once more? The copy is compared by length, never read as
+ * a string: ev_mask_text returns the new length and writes no ending zero (MSVC's /analyze, C6054). */
+static int same_after_masking(const char *text)
+{
+    static char again[256];
+    size_t n = strlen(text), m;
+    if (n >= sizeof again) return 0;
+    memcpy(again, text, n);
+    m = ev_mask_text(again, n, &NAMES, NULL);
+    return m == n && memcmp(again, text, n) == 0;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     char *a, *b;
@@ -111,7 +123,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
          * line, not on the piece: the closing quote after "FAKEPC\\" makes a name position that
          * the piece alone does not have. Nothing is left in a name position, and masking the line
          * again changes nothing. */
-        static char line[256], lists[256], again[256];
+        static char line[256], lists[256];
         yyjson_mut_doc *md = yyjson_mut_doc_new(NULL);
         yyjson_mut_val *root = yyjson_mut_obj(md), *list = yyjson_mut_arr(md);
         yyjson_doc *d = NULL;
@@ -126,10 +138,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             args_describe_lists(yyjson_doc_get_root(d), lists, sizeof lists, &NAMES);
             if (ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
             if (ev_count_pc_names(lists, strlen(lists), &NAMES) != 0u) abort();
-            memcpy(again, line, strlen(line) + 1u);
-            if (ev_mask_text(again, strlen(again), &NAMES, NULL) != strlen(line) || strcmp(again, line) != 0) abort();
-            memcpy(again, lists, strlen(lists) + 1u);
-            if (ev_mask_text(again, strlen(again), &NAMES, NULL) != strlen(lists) || strcmp(again, lists) != 0) abort();
+            if (!same_after_masking(line) || !same_after_masking(lists)) abort();
             if (strncmp(line, " s=\"", 4) != 0 || strncmp(lists, " x=[\"", 5) != 0) abort(); /* both were written */
         }
         yyjson_doc_free(d);

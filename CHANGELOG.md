@@ -4,7 +4,7 @@ Pull request numbers before 0.14.0, and paths under `build\`, refer to the proje
 repository and the owner's working folder. Neither is public: the public repository begins
 with 0.14.0's tree as one commit.
 
-## v0.14.0 (Phase 14): the first public release
+## v0.14.0 — 2026-12-15 (Phase 14): the first public release
 
 ### For people installing it
 

@@ -28,7 +28,7 @@ Each of these was asked in Claude desktop during testing and answered from measu
 
 ## Download
 
-**[The latest release](../../releases/latest)** has the installer,
+**[The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest)** has the installer,
 `winperf-mcp-setup-<version>.exe`, and `SHA256SUMS.txt` to check your download against.
 
 The installer and the program are signed. The certificate was issued to the author as an
@@ -40,7 +40,7 @@ install this. Your browser may say the file "isn't commonly downloaded" (Microso
 on 2026-12-14). That is about how few people have downloaded a new file, not a finding about
 it: keep the file, then check the checksum and the signer before you run it. The guide's
 section 3 has the steps. If a message says the file is unsafe, malicious or blocked, or
-Smart App Control shows any window, stop and [tell us](../../issues); do not work round it.
+Smart App Control shows any window, stop and [tell us](https://github.com/RacerX64/winperf-mcp/issues); do not work round it.
 
 ## Install in three steps
 
@@ -154,7 +154,7 @@ language. The measurements themselves are not expected to depend on it; that is 
 Make a diagnostics file: the installer's last screen shows the exact command
 (`winperf-mcp.exe --diagnostics` and a new file's name). It writes one text file made to be
 attached to a report: versions, the state of the install and the end of the logs, with names,
-folders and addresses left out. Read it, then [open an issue](../../issues) and attach it.
+folders and addresses left out. Read it, then [open an issue](https://github.com/RacerX64/winperf-mcp/issues) and attach it.
 Issues are public: take out anything you do not want public.
 
 For a security problem, do not open an issue: see [SECURITY.md](SECURITY.md).

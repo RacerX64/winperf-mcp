@@ -175,7 +175,13 @@ Updated at the end of every phase. This is the handoff note between conversation
   (distribution: design, then build; ROADMAP), with two decisions carried from Phase 12: masking
   the PC's name (A5) and the 30-day severity lookback (item 5). Antigravity's checks of Phases
   10-12 and the owed iCUE re-ask run after 2026-12-10 (CLIENTS.md), not a release gate.
-- **Phase 14 built, not finished** (2026-12-13): the first public release. Everything that
+- **Phase 14 complete** (2026-12-15): the first public release. `v0.14.0` is published,
+  marked Latest and Immutable, from the public repository `RacerX64/winperf-mcp`; the
+  download was checked as a stranger gets it. One stated known limit: `messages_of` in
+  Claude desktop. Summary below, and in full in `docs/PHASE14_SUMMARY.md`.
+  **Next: Phase 15** (the announcement; ROADMAP). 0.14.1: the `messages_of` fix first, then
+  the bundle for Claude desktop. Then Phase 16 (other AI assistants).
+  The record of the phase, as it went. **Built, not finished (2026-12-13).** Everything that
   can be built and tested in the private repository is merged, pull requests from #92,
   version 0.14.0 in the tree. (On 2026-12-13: no tag, no release, the repository private.)
   What is ahead is done by the owner at a keyboard, from `build\p14-plan.md` (in the owner's
@@ -199,9 +205,9 @@ Updated at the end of every phase. This is the handoff note between conversation
   first item (ROADMAP).
   **Published 2026-12-15** (step 9): the owner wrote the publisher's line and the known
   limit into the notes by hand and published; the release is marked Latest and Immutable.
-  **Next: step 10 of the plan**, the signed-out download, then the phase's wrap-up. Then
-  Phase 15 (the announcement) and Phase 16 (other AI assistants; ROADMAP). 0.14.1: the
-  `messages_of` fix first, then the bundle for Claude desktop.
+  **Step 10 done 2026-12-15**, on the laptop, in a private browser window, signed out of
+  GitHub: the checksums agree and the signer is the publisher. Edge still warns and needs
+  "Keep", then "Keep anyway"; Chrome says nothing. The plan is finished.
 - **Phase 13 complete** (2026-12-11): distribution. The program's own set-up commands
   (`--register-client`, `--unregister-client`, `--list-clients`, `--diagnostics`,
   `--verify-install`, `--uninstall-user`; DESIGN D22 to D24), the service's two new defaults (the
@@ -387,6 +393,22 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - An ordinary PowerShell window can open in `C:\Windows\system32` (opened from the search
   box on the test laptop). The sign of an elevated window is the state script's line "this
   window is elevated", or the diagnostics file's "ran not elevated", not the folder.
+- `scripts\privacy-scan.ps1` skips the GitHub owner's name only when the folder has its
+  `origin`: in a new folder, add the remote before the first scan, or the owner's name is
+  counted in every file that has it.
+- `gh api --template` prints a large number in scientific notation (an account id came out
+  as `1.193385e+07`). Use `--jq`.
+- Git "unable to write file .git/objects/...: Permission denied", several times in a row,
+  while many new files are added: repeat the same command, with `git count-objects` between
+  to see it move, and prove the result by the tree's hash (`git write-tree`). Cause unknown.
+- The masking step of the laptop's script replaces account names and the PC's name. It
+  does not know a name a person types into a note: every masked file is read by the owner
+  before it leaves the laptop, and again before anything is quoted from it.
+- A second session on a test PC starts from what the first one left: files in Downloads
+  under the same names, notes under the same names, a skill in an account. Read the plan
+  against that before the session, and put the first session's things aside by renaming.
+- A pull request that changes only documents starts no CI run: say so when the work is
+  planned, and do not promise a log.
 - The words "Not yet shown by any run" may stand in this file and in a phase's summary, never
   in the current version's section of `CHANGELOG.md`: a release's notes are made from that
   section, `draft-release.ps1` refuses it for a release, and every full CI run makes the
@@ -420,7 +442,7 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - Check a timestamp's meaning against an independent clock before lining up oracle samples.
 - `cost_ms` moves in 15.6 ms ticks: a budget under one tick cannot be judged.
 
-## Phase 14 summary (to 2026-12-14; the phase ends when 0.14.0 is published)
+## Phase 14 summary (complete 2026-12-15; in full: `docs/PHASE14_SUMMARY.md`)
 
 The work was relayed between the owner and the design reviewer. Each pull request was
 merged only after the design reviewer's answer, and one that changed more than documents
@@ -493,7 +515,8 @@ The issue for the two tests that fail under load, if not yet filed
 `spinner_e2e` and two readings near the 30% line on 2026-12-13; a third retry within seven
 days, or one in a tag's run, goes to the design reviewer).
 
-**For the next conversation:** the work is in the new folder since step 2
+**For the next conversation:** `build\p14-plan.md` is finished, every step done; Phase 15
+needs its own plan. The work is in the new folder since step 2
 (`D:\download\winperf-mcp`, the public repository's clone). Both folders have to be connected
 to the chat: the old one keeps its history and its `build\`, where the plan, the logs and
 the laptop's notes are. **The skill was re-read by the design reviewer

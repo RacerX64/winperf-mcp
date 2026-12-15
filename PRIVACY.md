@@ -188,7 +188,9 @@ reliable shape:
   program started, its settings, and the name and options of each question asked (for example
   `process_detail pid=1234`), never an answer. Text in those options is masked as answers are
   (a security ID keeps only its last number; a user folder, an account on this PC, your PC's name
-  and an e-mail address become `*`), and a program's name is kept. The service's log also records
+  and an e-mail address become `*`), and a program's name is kept. At `--log-level debug`, which
+  is off unless you add it yourself, the items of a list or an object among a question's options
+  are written too, masked the same way. The service's log also records
   which account may connect to it, by the last number of its security ID only, and now and then
   the file name of a program it saw start or stop.
 - **Removing what it keeps in your account.** `--uninstall-user` removes the entries this

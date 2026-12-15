@@ -16,10 +16,13 @@
  *     kept there): never longer, idempotent, UTF-8 kept valid, nothing left in a name position;
  *   - the log and terminal paths (Phase 12a item 5): args_echo (a logged input or client name:
  *     mask, clean, cut at 64 bytes, mask) and svc_mask_line (an installer line) are idempotent and
- *     leave nothing in a name position.
+ *     leave nothing in a name position;
+ *   - the debug log line's lists (0.14.1, args_describe_lists): an item is args_echo's text, the
+ *     whole masked once more, and nothing is left in a name position.
  * Seeds: the shapes of the owner's survey (with invented names and documentation addresses) and
  * the unit tests.
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -102,6 +105,29 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         memcpy(again, line, strlen(line) + 1u);
         (void)svc_mask_line(again, &NAMES);
         if (strcmp(line, again) != 0 || ev_count_pc_names(line, strlen(line), &NAMES) != 0u) abort();
+    }
+    {
+        /* 0.14.1: the same text as an item of a list, in the debug log line (args_describe_lists):
+         * it is what args_echo gives, between quotes, masked once more as a whole (the closing quote
+         * after "FAKEPC\\" makes a name position), and nothing is left in a name position */
+        static char item[ARGS_ECHO_TEST + 1], full[ARGS_ECHO_TEST + 16], want[ARGS_ECHO_TEST + 16];
+        yyjson_mut_doc *md = yyjson_mut_doc_new(NULL);
+        yyjson_mut_val *root = yyjson_mut_obj(md), *list = yyjson_mut_arr(md);
+        yyjson_doc *d = NULL;
+        if (md != NULL && root != NULL && list != NULL &&
+            yyjson_mut_arr_add_strncpy(md, list, (const char *)data, size) &&
+            yyjson_mut_obj_add_val(md, root, "x", list)) {
+            d = yyjson_mut_val_imut_copy(root, NULL);
+        }
+        if (d != NULL) {
+            args_echo(item, sizeof item, (const char *)data, size, ARGS_ECHO_TEST, &NAMES);
+            (void)snprintf(want, sizeof want, " x=[\"%s\"]", item);
+            want[ev_mask_text(want, strlen(want), &NAMES, NULL)] = '\0'; /* the whole, once more */
+            args_describe_lists(yyjson_doc_get_root(d), full, sizeof full, &NAMES);
+            if (strcmp(full, want) != 0 || ev_count_pc_names(full, strlen(full), &NAMES) != 0u) abort();
+        }
+        yyjson_doc_free(d);
+        yyjson_mut_doc_free(md);
     }
     return 0;
 }

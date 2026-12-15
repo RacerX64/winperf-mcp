@@ -37,6 +37,7 @@ typedef struct diag_log_entry {
 static const diag_log_entry DIAG_LOG_ENTRIES[] = {
     /* ---- text from a caller dropped, or the line left out: matched first ---- */
     {DIAG_LOG_KEEP, "tools/call %s", "%s", ""}, /* mcp/handlers.c */
+    {DIAG_LOG_OUT, "call arguments of %s:%s", "", ""}, /* mcp/handlers.c: only at --log-level debug; a caller's lists */
     {DIAG_LOG_KEEP, "error reply code=%d", " method=%s: %s", ""}, /* mcp/server.c */
     {DIAG_LOG_KEEP, "ignoring notification", " %s", ""}, /* mcp/server.c */
     {DIAG_LOG_KEEP, "request", " method=%s", " era=%s"}, /* mcp/server.c */

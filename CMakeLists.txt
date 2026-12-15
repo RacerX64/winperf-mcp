@@ -202,6 +202,7 @@ add_library(wp_mcp STATIC
   src/tools/all_tools.c
   src/tools/playbook.c
   src/tools/args.c
+  src/tools/args_full.c
   src/tools/envelope.c
   src/tools/proc_rows.c
   src/tools/recent_events.c
@@ -423,7 +424,7 @@ install(TARGETS winperf-mcp RUNTIME DESTINATION .)
 # ---- tests ---------------------------------------------------------------------------------
 enable_testing()
 
-foreach(t core text args framing protocol prompts cost_stats hist_budget hist_sampler hist_query lsq proc_delta sys_delta cpu_cores gpu_counters disknet eventlog services drive_health wmi_activity startup services_cfg
+foreach(t core text args args_full framing protocol prompts cost_stats hist_budget hist_sampler hist_query lsq proc_delta sys_delta cpu_cores gpu_counters disknet eventlog services drive_health wmi_activity startup services_cfg
           procev_parse  # Phase 7: tests/fixtures/procev_fixtures.h, masked real payloads
           procev_queue  # Phase 7, D18: two real threads, millions of items
           procev_ctl    # Phase 7: the process-events switch, reloads and markers

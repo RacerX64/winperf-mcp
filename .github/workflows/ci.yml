@@ -1769,21 +1769,32 @@ jobs:
           $setupHash = (Get-FileHash $env:SETUP -Algorithm SHA256).Hash.ToLower()
           $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
           "skill_sha256=$zipHash" >> $env:GITHUB_OUTPUT
+          # 0.14.1: the bundle, here from the unsigned program of this run (a tag's run packs it
+          # from the signed one, in release_bundle). Packed by Windows PowerShell 5.1, checked,
+          # then checked again by PowerShell 7; its server.json is made by each dry run below.
+          $bundle = "build\bundle\winperf-mcp-$($tag.Substring(1)).mcpb"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-bundle.ps1 -Out $bundle -Program build\release\winperf-mcp.exe
+          if ($LASTEXITCODE -ne 0) { throw "package-bundle.ps1 exited with $LASTEXITCODE" }
+          pwsh -NoProfile -File scripts\package-bundle.ps1 -Check $bundle -Program build\release\winperf-mcp.exe
+          if ($LASTEXITCODE -ne 0) { throw "package-bundle.ps1 -Check in PowerShell 7 exited with $LASTEXITCODE" }
+          $bundleHash = (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLower()
           foreach ($t in $tag, "$tag-rc1") {
             "=== a dry run for the made-up tag $t ==="
             $out = Join-Path $env:RUNNER_TEMP "draft-$t"
-            powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $t -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun
+            powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $t -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun
             if ($LASTEXITCODE -ne 0) { throw "the dry run for $t exited with $LASTEXITCODE" }
-            if (-not (Test-Path "$out\SHA256SUMS.txt") -or -not (Test-Path "$out\release-notes.md")) { throw "the dry run for $t did not write the checksums and the notes" }
+            if (-not (Test-Path "$out\SHA256SUMS.txt") -or -not (Test-Path "$out\release-notes.md") -or -not (Test-Path "$out\server.json")) { throw "the dry run for $t did not write the checksums, the notes and server.json" }
+            "--- server.json for $t ---"
+            Get-Content "$out\server.json"
           }
           '=== the same in PowerShell 7 ==='
           $out = Join-Path $env:RUNNER_TEMP 'draft-pwsh'
-          pwsh -NoProfile -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Select-Object -Last 3
+          pwsh -NoProfile -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Select-Object -Last 3
           if ($LASTEXITCODE -ne 0) { throw "the dry run in PowerShell 7 exited with $LASTEXITCODE" }
           if ((Get-FileHash "$out\SHA256SUMS.txt").Hash -ne (Get-FileHash (Join-Path $env:RUNNER_TEMP "draft-$tag\SHA256SUMS.txt")).Hash) { throw 'PowerShell 7 wrote another SHA256SUMS.txt than Windows PowerShell 5.1' }
           '=== a setup that is not the verified one: must stop before anything is written ==='
           $out = Join-Path $env:RUNNER_TEMP 'draft-mismatch'
-          $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 ('0' * 64) -SkillZip $zip -SkillSha256 $zipHash -OutDir $out -DryRun | Out-String
+          $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 ('0' * 64) -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -OutDir $out -DryRun | Out-String
           $code = $LASTEXITCODE
           $said
           if ($code -ne 1 -or $said -notmatch 'is not the file the signing job verified' -or (Test-Path $out)) { throw "a mismatch should end with exit code 1 and its reason, with nothing written (exit code $code)" }
@@ -1992,6 +2003,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Keep the bundle with this run (its program is unsigned; 14 days)
+        if: steps.scope.outputs.build == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-mcp-bundle-unsigned
+          path: build/bundle/winperf-mcp-*.mcpb
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Keep the installer with this run (unsigned; 14 days)
         if: steps.scope.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2005,6 +2025,7 @@ jobs:
         if: steps.scope.outputs.build == 'true'
         run: |
           "The installer built from the release build is kept with this run as **winperf-mcp-setup-unsigned**, for 14 days. It is UNSIGNED: Windows will show its publisher as unknown. It is a build to look at, not a release." >> $env:GITHUB_STEP_SUMMARY
+          "The bundle packed from the same release build is kept as **winperf-mcp-bundle-unsigned**, for 14 days. The program inside it is UNSIGNED too: a build to look at, not a release." >> $env:GITHUB_STEP_SUMMARY
 
   # ---- Signing (DESIGN D25; docs/DISTRIBUTION_NOTES.md, section D; docs/BUILDING.md) ---------
   # Only for a tag, and only after every other job is green. This is the one job that may ask
@@ -2039,6 +2060,9 @@ jobs:
       # the fingerprint of the signed setup, as this job checked it; the release job compares
       # its own copy with it before it creates anything
       setup_sha256: ${{ steps.signedsetup.outputs.sha256 }}
+      # 0.14.1: the fingerprint of the signed program; the job that packs the bundle compares
+      # its own copy with it, so the bundle's program is proven to be the signed one
+      exe_sha256: ${{ steps.signedsetup.outputs.exe_sha256 }}
     env:
       INNO_VERSION: '6.7.4'
       INNO_URL: 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
@@ -2196,6 +2220,7 @@ jobs:
           "signed winperf-mcp.exe: SHA-256 $((Get-FileHash $env:SIGNED_EXE -Algorithm SHA256).Hash.ToLower())"
           "signed setup:           SHA-256 $((Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower())   $($setup[0].Length) bytes"
           "sha256=$((Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
+          "exe_sha256=$((Get-FileHash $env:SIGNED_EXE -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
           Copy-Item $setup[0].FullName (Split-Path $env:SIGNED_EXE)
           $global:LASTEXITCODE = 0
 
@@ -2221,15 +2246,70 @@ jobs:
         run: |
           "Signed for the tag **$env:GITHUB_REF_NAME**: winperf-mcp.exe and the setup (which carries the signed uninstaller) are kept with this run as **winperf-mcp-signed-$env:GITHUB_REF_NAME**, for 14 days. Every check passed: valid signature, publisher as expected, RSA key, timestamp present, the program answers as before, the setup refuses when elevated. Not checked here: that Smart App Control and SmartScreen accept them; that is tested on a PC. **Now delete this tag's federated credential in Azure**, so that the tag can never sign again." >> $env:GITHUB_STEP_SUMMARY
 
+  # ---- The bundle of a release (0.14.1; build\p141-batch4-bundle.md) -------------------------
+  # Only for a tag, after the signing job. It packs winperf-mcp-<version>.mcpb from the signed
+  # program and nothing else. It may read the repository and no more: no sign-in token, no
+  # secret, no environment, nothing written but an artifact of this run. The signed program is
+  # proven to be the signing job's (same SHA-256) before it is started to ask its version and
+  # its tools, and the script checks that the program inside the bundle is that file, byte for
+  # byte. The bundle itself is not signed.
+  release_bundle:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release_signed]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      # the fingerprint of the bundle this job packed and checked; the release job compares its
+      # own copy with it before it creates anything
+      bundle_sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winperf-mcp-signed-${{ github.ref_name }}
+          path: release/signed
+
+      - name: Pack the bundle from the signed program; the program inside is that file
+        id: pack
+        env:
+          EXE_SHA256: ${{ needs.release_signed.outputs.exe_sha256 }}
+        run: |
+          $exe = 'release\signed\winperf-mcp.exe'
+          if ($env:EXE_SHA256 -notmatch '^[0-9a-f]{64}$') { throw 'the signing job gave no SHA-256 for the signed program' }
+          $got = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $env:EXE_SHA256) { throw "winperf-mcp.exe here is not the program the signing job signed: SHA-256 $got here, $env:EXE_SHA256 there. Nothing is packed" }
+          $said = (& $exe --version | Out-String).Trim()
+          if ($said -notmatch '^winperf-mcp (\d+\.\d+\.\d+)$') { throw "the signed program did not print its version as expected: [$said]" }
+          $bundle = "release\bundle\winperf-mcp-$($Matches[1]).mcpb"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package-bundle.ps1 -Out $bundle -Program $exe
+          if ($LASTEXITCODE -ne 0) { throw "package-bundle.ps1 exited with $LASTEXITCODE" }
+          $hash = (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLower()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "The bundle for **$env:GITHUB_REF_NAME** is packed from the signed program (SHA-256 $got) and checked: **$(Split-Path -Leaf $bundle)**, SHA-256 $hash. The bundle itself is not signed." >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Keep the bundle with this run (14 days)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winperf-mcp-bundle-${{ github.ref_name }}
+          path: release/bundle/winperf-mcp-*.mcpb
+          retention-days: 14
+          if-no-files-found: error
+
   # ---- The draft of a release (Phase 14, item 2; build\p14-batch5.md) -----------------------
   # Only for a tag, after the signing job. The only job that may write to the repository
-  # (contents: write), and it writes one thing: a draft release with three files. It cannot
+  # (contents: write), and it writes one thing: a draft release with five files (three until
+  # 0.14.1; the bundle and server.json since). It cannot
   # ask for a sign-in token, holds no secret, and runs nothing from the tree but one script
   # that reads files, compares, and calls gh.
   #
   #  - The files are the ones other jobs made and checked, and that is proven here, not
   #    assumed: the signed setup's SHA-256 must be the one the signing job gave, the skill's
-  #    zip's the one installer_release gave. A mismatch stops the job before anything exists.
+  #    zip's the one installer_release gave, the bundle's the one release_bundle gave. A mismatch
+  #    stops the job before anything exists. server.json is written here, by the script, from
+  #    the bundle and the tag; nothing talks to the MCP Registry.
   #  - Nothing from outside the repository reaches a command as text: the tag's name and the
   #    repository's name are handed over as environment variables and matched against fixed
   #    shapes by the script. No title, branch name or body of a pull request is read.
@@ -2238,7 +2318,7 @@ jobs:
   #    public repository (docs/BUILDING.md lists what stays unproven until then).
   release_draft:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [installer_release, release_signed]
+    needs: [installer_release, release_signed, release_bundle]
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
@@ -2263,14 +2343,22 @@ jobs:
           name: winperf-diagnostics-skill
           path: release/skill
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winperf-mcp-bundle-${{ github.ref_name }}
+          path: release/bundle
+
       - name: Draft the release (the owner publishes it by hand)
         env:
           GH_TOKEN: ${{ github.token }}
           SETUP_SHA256: ${{ needs.release_signed.outputs.setup_sha256 }}
           SKILL_SHA256: ${{ needs.installer_release.outputs.skill_sha256 }}
+          BUNDLE_SHA256: ${{ needs.release_bundle.outputs.bundle_sha256 }}
         run: |
           $setup = @(Get-ChildItem release\signed\winperf-mcp-setup-*.exe)
           if ($setup.Count -ne 1) { throw "expected one signed setup, found $($setup.Count)" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $env:GITHUB_REF_NAME -Repo $env:GITHUB_REPOSITORY -Setup $setup[0].FullName -SetupSha256 $env:SETUP_SHA256 -SkillZip release\skill\winperf-diagnostics-skill.zip -SkillSha256 $env:SKILL_SHA256 -Exe release\signed\winperf-mcp.exe -OutDir (Join-Path $env:RUNNER_TEMP 'draft')
+          $bundle = @(Get-ChildItem release\bundle\winperf-mcp-*.mcpb)
+          if ($bundle.Count -ne 1) { throw "expected one bundle, found $($bundle.Count)" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $env:GITHUB_REF_NAME -Repo $env:GITHUB_REPOSITORY -Setup $setup[0].FullName -SetupSha256 $env:SETUP_SHA256 -SkillZip release\skill\winperf-diagnostics-skill.zip -SkillSha256 $env:SKILL_SHA256 -Bundle $bundle[0].FullName -BundleSha256 $env:BUNDLE_SHA256 -Exe release\signed\winperf-mcp.exe -OutDir (Join-Path $env:RUNNER_TEMP 'draft')
           if ($LASTEXITCODE -ne 0) { throw "draft-release.ps1 exited with ${LASTEXITCODE}: no draft, or a draft that is not as expected" }
-          "A draft release for **$env:GITHUB_REF_NAME** holds the signed setup, the skill's zip and SHA256SUMS.txt, each checked against the job that made it. It is a draft: the owner publishes it by hand after the gate." >> $env:GITHUB_STEP_SUMMARY
+          "A draft release for **$env:GITHUB_REF_NAME** holds the signed setup, the skill's zip, the bundle, server.json and SHA256SUMS.txt, each file checked against the job that made it. It is a draft: the owner publishes it by hand after the gate." >> $env:GITHUB_STEP_SUMMARY

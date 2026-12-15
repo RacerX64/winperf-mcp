@@ -66,9 +66,10 @@ tested, on 2026-12-14: "winperf-mcp-setup-0.14.0.exe isn't commonly downloaded. 
 trust winperf-mcp-setup-0.14.0.exe before you open it". That message is about how few people
 have downloaded a new file. It is not a finding about the file; Microsoft describes the check
 in [How can SmartScreen help protect me in Microsoft Edge?](https://support.microsoft.com/edge/how-can-smartscreen-help-protect-me-in-microsoft-edge).
-If you see it: keep the file through Edge's own menu (the choice is named "Keep"), then check
-the SHA-256 and the signer as section 2 says, and only then run it. Only Edge was seen, on
-that date; another browser, or Edge on another day, may show something else or nothing.
+If you see it: keep the file through Edge's own menu (the three dots beside the file, "Keep",
+then "Keep anyway"), then check the SHA-256 and the signer as section 2 says, and only then
+run it. Chrome said nothing about the same file on the same day; another browser, or Edge on
+another day, may show something else or nothing.
 
 **Stop and report** if a message says the file is unsafe, malicious or blocked, or if any
 window from Smart App Control appears. Do not look for a way round it:
@@ -334,22 +335,31 @@ calls every tool once in each state and counts, for every field of every answer,
 held a value and how often it was empty. It writes counts only. The numbers below are taken
 from the release's own files on a test PC; a row that cannot be measured says "by design".
 
-**The numbers are not in this page yet: measured on the release's own files at the gate;
-numbers follow.**
+**The numbers below are from 0.14.0's own files, on a test laptop on 2026-12-14** (Windows
+11 Home, a standard account): 21 calls without the service, then the same 21 with the
+service and "Record when programs start and stop" ticked, 42 minutes later. A PC is never
+doing the same thing twice, so a difference of a row or two in a long list can be the
+moment and not the install; where that is so, the table says it.
 
 | | For my AI assistant only | With the background service | How it is measured |
 |---|---|---|---|
-| Which tools answer | all but `history` | all | one call each |
+| Which tools answer | all but `history`: 19 of 21 calls answered, the two `history` calls did not | all: 21 of 21 | one call each, three for `system_snapshot`, six for the four kinds of program below |
 | Where an answer is produced | the program, with your account's rights | the service, except `server_info`, `startup_items` and anything asked for with your own rights (command lines, service arguments) | each answer says so (`via_service`) |
 | The last hour (`history`) | no | yes | the call |
-| Exactly which programs started and stopped | no | only with "Record when programs start and stop" | the call, in each of the three states |
-| Facts about programs that belong to Windows itself (path, version, priority and more) | fewer | more, not all: Windows protects some of its own programs from the service too | how many of a fixed set of facts are empty, for four kinds of program |
-| Services whose configuration can be read | fewer | more | the count the tool itself reports |
-| Everything else: processor, memory, graphics card, disk, network, events, drives, startup items | the same | the same | no field that is empty in one state only |
+| Exactly which programs started and stopped | no | only with "Record when programs start and stop": answered, with it ticked | the call. Measured in two states; the service without the recording was not measured on that day |
+| Facts about programs that belong to Windows itself (path, version, priority and more) | fewer. A program that hosts Windows services: 10 facts empty. `csrss`: 10 empty. `System`: 10 empty. The program's own process: none | more, not all: Windows protects some of its own programs from the service too. The service host: none empty. `csrss`: 10 empty, as without. `System`: 6 empty (it has no program file) | how many of a fixed set of facts are empty, for four kinds of program |
+| Services whose configuration can be read | fewer: 1 service refused | more: none refused | the count the tool itself reports |
+| Everything else: processor, memory, graphics card, disk, network, events, drives, startup items | the same | the same | no field that is empty in one state only, in `system_snapshot`, `top_processes`, `cpu_core_activity`, `gpu_activity`, `disk_net_activity`, `drive_health` and `startup_items`. Three small differences are under the table |
 | Another person's programs when two people are signed in | listed by name, with processor use, memory and threads, as Windows lets any account see; nothing that needs a program opened | the same for the present moment: the service opens none of them. The last hour (`history`) covers them like every program: names and how busy they were, and with "Record when programs start and stop" when each started and stopped and how it ended | by design; `history` leaving them out is the first candidate after this release |
 | Needs an administrator | no | once, at install | the installer |
-| Runs when no AI app is open | no | yes | the list of running programs after a restart |
-| Time for a first answer after starting | measured | measured | the tool's own cost figure, three calls |
+| Runs when no AI app is open | no | yes, from a few minutes after Windows starts: stopped straight after a restart, running a few minutes later | Windows' own list of services after a restart |
+| Time for a first answer after starting | 156 ms, then 15 and 15 | 31 ms, 31 and 31 | `system_snapshot`'s own cost figure, three calls |
+
+**Three small differences that may be the moment and not the install.** `wmi_activity`
+named the program behind 7 of 10 of WMI's clients with the service and 6 of 10 without.
+`services_overview` showed a company for 19 of 200 services with the service and 17 without.
+`recent_events` found no group in the first run and 10 in the second: it looks at the last
+30 minutes unless asked otherwise, and the second run followed a restart.
 
 **After Windows starts, the service starts a few minutes later.** Until then `history`
 answers that the service is "not installed or not started"; afterwards it covers only the

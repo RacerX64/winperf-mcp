@@ -850,7 +850,7 @@ once more; that repetition is what guarantees one build for the service and the 
   warning. The program inside a bundle is the same signed program.
 - **Maintenance:** GitHub warns that actions used by the workflow target an older Node.js.
 
-## Phase 14 — The first public release  (built in the private repository 2026-12-13; the public repository and `v0.14.0-rc1` 2026-12-14; `v0.14.0`, the gate and publication are ahead: `build\p14-plan.md`)
+## Phase 14 — The first public release  (built in the private repository 2026-12-13; the public repository, `v0.14.0-rc1`, `v0.14.0` and the gate on the second laptop 2026-12-14; publication is ahead: `build\p14-plan.md`)
 
 Collected from what Phase 13 recorded; nothing here is newly decided. The records above, under
 Phase 13, hold the detail.
@@ -942,6 +942,35 @@ In this order:
    it like any other program there. Deciding by owner would withhold it as that person's
    session is withheld.
 
+## Planned for 0.14.1, first — `recent_events` answers `messages_of` when a client sends every default  (found at the gate, 2026-12-14)
+
+Claude desktop's chat sends each input's default from the schema with every call (read from
+its log on the test laptop: three calls). `logs` has a default, System and Application, and
+0.14.0 refuses `messages_of` beside `logs`. At the gate, Claude desktop refused `messages_of`
+three times of three. In Phase 12 it was answered in Claude desktop on the owner's PC
+(`docs/CLIENTS.md`: the questions of 2026-12-05 and the re-check of Phase 12a list
+`messages_of` calls with their answers), so what the app sends may have changed since; not
+established. After a refusal the assistant asks by event id, which gives a group's count
+and newest message and not each message. 0.14.0 is to be published with this as a stated
+known limit.
+
+- **To decide:** the schema loses the default of `logs` (the code keeps it), or `messages_of`
+  wins over `logs`.
+- **With a test that sends every input's default, for every tool.**
+- **The search of 2026-12-14 found no second case** (the design reviewer read it): of 39
+  inputs with a default, the presence of one matters in three places, and only this one
+  refuses. The other two change no answer: the front-end's wait for the service is the
+  window plus 31 s when `window_seconds` is sent and 41 s when it is not; and
+  `include_arguments` and `include_command_line` route a call to the front-end only when
+  they are not `false`. Every default in the code is the schema's.
+- **Not covered by that search:** what other clients send, since only Claude desktop's chat
+  was read from a log; and a value that is wrong by itself (a default that suits one use of
+  a tool and not another, for example `severity` warning with a `messages_of` that names an
+  informational event), which is the same whether the default is sent or left out.
+- **After the fix, evaluate further:** what other clients send with a call (only Claude
+  desktop's chat has been read from a log), and whether any other tool should tolerate
+  inputs a client fills in.
+
 ## Planned for 0.14.1 — A bundle for Claude desktop, front-end only  (decided in Phase 14, 2026-12-13; the design: `build\p14-batch6.md`)
 
 Decided by the owner and the design reviewer on 2026-12-13: the bundle ships in 0.14.1, not
@@ -983,6 +1012,10 @@ own warning. A bundle is not a way to install beside the service: the installer 
   the OpenAI desktop app (it did not connect in the owner's test of 2026-12-07, "Startup
   failed after 66ms"; the installer does not edit it) has not been filed. File it, or decide
   not to, as Phase 16's first item.
+- **A candidate for Phase 16, after 0.14.0** (the owner's observation, 2026-12-14):
+  Antigravity can use skill files in markdown. To investigate: whether the
+  winperf-diagnostics skill can be offered to Antigravity, in what form, and how a person
+  would add it. Not looked into yet.
 
 ## Candidate — A performance skill (Agent Skills format)  (not scheduled)
 

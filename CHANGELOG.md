@@ -33,7 +33,11 @@ does and what it never does.
   NVIDIA, basic figures on others; the installer sets up the two AI apps above, and another
   app can be set up by hand; with the service, its look back in time covers every program
   on the PC, including those of another person signed in at the same time (their names and
-  how busy they were).
+  how busy they were); in Claude desktop, as it was on 2026-12-14, the assistant's request
+  to list one kind of event's messages one by one is refused: `recent_events` refuses
+  `messages_of` there, because Claude desktop sends the default for `logs` with every call
+  and `messages_of` does not accept `logs` beside it. The assistant then asks by event id
+  instead. The fix is planned for 0.14.1.
 - **Something wrong?** Make a diagnostics file (the installer's last screen shows the
   command) and open an issue; SECURITY.md for a security problem.
 
@@ -53,10 +57,9 @@ no tool's output changed shape.
   the program's); `LEFT:` should have gone and could not be removed, with Windows' error.
   Exit code 1 only for `LEFT:`. A folder kept for someone else's files used to count as a
   failure.
-- **An input sent as `null` counts as not given, in every tool** and in `--dump`. An
-  assistant often sends every input a tool has, with `null` or an empty list for the ones it
-  does not mean. `recent_events` then refused `messages_of`, as if a filter had been given
-  beside it (seen on the laptop with the release candidate). A required input sent as `null`
+- **An input sent as `null` counts as not given, in every tool** and in `--dump`. A client
+  may send `null`, or an empty list, for an input it leaves out; such a call was refused
+  before. A required input sent as `null`
   is refused as missing; `cursor` as `null` means the first page; for `logs` and `event_ids`
   an empty list counts as not given too. The input schemas are unchanged.
 - The front-end's log counts each reason a line was dropped, and the end-to-end test prints

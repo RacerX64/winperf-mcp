@@ -190,10 +190,17 @@ Updated at the end of every phase. This is the handoff note between conversation
   secrets, and `v0.14.0-rc1` was signed and drafted (run 49281966815). The rc was tested on
   the second laptop (the plan's B1 to B7), and what that showed is in the pull request from
   the branch `phase-14-rc1-results`.
-  **Next: step 6.7 of the plan** (delete the rc's draft), then `v0.14.0` (7), the gate (8),
-  publication (9), the signed-out download (10). Then Phase 15 (the announcement) and
-  Phase 16 (other AI assistants; ROADMAP). The bundle for Claude desktop is planned for
-  0.14.1.
+  **Later the same day: steps 6.7, 7 and 8 are done.** Pull request #1 merged (`main` at
+  77d1f9d); `v0.14.0` tagged on it, signed and drafted (run 49376955895); the gate ran on
+  the second laptop on the draft's own files, and the design reviewer's verdict is that it
+  is passed. 0.14.0 is to be published with one stated known limit: in Claude desktop
+  `recent_events` refuses `messages_of`, because Claude desktop's chat sends the schema's
+  default for `logs` with every call. No code changed after the tag; the fix is 0.14.1's
+  first item (ROADMAP).
+  **Next: step 9 of the plan** (the owner writes the publisher's line and the known limit
+  into the draft's notes by hand, and publishes), then the signed-out download (10). Then
+  Phase 15 (the announcement) and Phase 16 (other AI assistants; ROADMAP). 0.14.1: the
+  `messages_of` fix first, then the bundle for Claude desktop.
 - **Phase 13 complete** (2026-12-11): distribution. The program's own set-up commands
   (`--register-client`, `--unregister-client`, `--list-clients`, `--diagnostics`,
   `--verify-install`, `--uninstall-user`; DESIGN D22 to D24), the service's two new defaults (the
@@ -370,6 +377,15 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
   reach, `ci_paths`' rule included, not only the tests that were written for it; and say
   which were run and which need the owner's build folder (2026-12-14: one build lost to
   this).
+- **Before fixing what a client sends, read what it sends, from the client's own log.** Pull
+  request #1 made `null` and empty lists count as not given, on a guess that Claude desktop
+  sends them; a reproduction then showed only that the code refuses such calls, which was
+  never in doubt. The gate showed the same refusals on the fixed build. Claude desktop's own
+  log of the server, on the laptop, had the request: every input's default, `logs` among
+  them (2026-12-14).
+- An ordinary PowerShell window can open in `C:\Windows\system32` (opened from the search
+  box on the test laptop). The sign of an elevated window is the state script's line "this
+  window is elevated", or the diagnostics file's "ran not elevated", not the folder.
 - The words "Not yet shown by any run" may stand in this file and in a phase's summary, never
   in the current version's section of `CHANGELOG.md`: a release's notes are made from that
   section, `draft-release.ps1` refuses it for a release, and every full CI run makes the
@@ -416,10 +432,10 @@ pull request).
 | 1. Pages for strangers | done: README (#98), the guide (#99), SECURITY.md and issue forms (#100). The labels for adding the skill are in the guide, from the rc's session. Owed from the gate: the measured table's numbers |
 | 2. GitHub Releases | built: the skill's zip (#104), `SHA256SUMS.txt`, notes and a dry run (#105), the draft job and the environment (#106). **First run 2026-12-14**, in the public repository: `v0.14.0-rc1`, run 49281966815, green, the draft read back |
 | 3. The bundle | decided: 0.14.1 (ROADMAP; `build\p14-batch6.md`) |
-| 4. Updates | documented (the guide, section 8). Owed: a signed-to-signed update on the laptop |
+| 4. Updates | documented (the guide, section 8). A signed-to-signed update was done at the gate: the rc's setup, then 0.14.0's over it; the build id changed for program and service, and both apps read "already set up" |
 | 5. Phase 13's leftovers | done: the history message (#93), the silent exit code (#96), the actions (#94), the test switch (#95), five secrets (#106). The two tests that fail under load print their reasons (#92); not cured |
 | 6. Going public | done 2026-12-13 (the plan's steps 2 to 5): one commit, CI green, public, two rulesets, the environment `signing`, private vulnerability reporting, immutable releases |
-| 7. The gate | the rc's session on the laptop (B1 to B7) done 2026-12-14; the gate itself, on 0.14.0's own files, is ahead |
+| 7. The gate | passed 2026-12-14 on 0.14.0's own files (the design reviewer's verdict), with one known limit stated in the pages: `messages_of` in Claude desktop |
 | Added: the uninstaller's result and the screens' wording | done (#101, #102, #103) |
 | Added: what the rc's laptop session showed | the pull request from `phase-14-rc1-results`: an input sent as `null` counts as not given; four installer texts; the notes' sentence and refusal; the pages |
 
@@ -430,13 +446,30 @@ The installer job has 14 parts.
 **Not shown by any run, in one place:**
 - What a tag does: shown by `v0.14.0-rc1`, except three things (`docs\BUILDING.md`, "Still
   not shown by any run").
-- On a real PC: the "Still not tested on a real PC" list of `docs\PHASE13_SUMMARY.md`, and
-  from this phase: the advice under a `LEFT:` line for the record or an empty folder; the
-  uninstaller's two new sentences with an AI app running (the plan's B7.5); the
-  administrator step failing for real; screen 2's second layout, the box (at Text size about
-  150% the laptop kept each choice's text under it, and nothing was cut off); the result's
-  line about the skill, in each of its three cases; Windows' administrator prompt on an
-  update and when the service is removed; a signed-to-signed update.
+- On a real PC, still: the "Still not tested on a real PC" list of
+  `docs\PHASE13_SUMMARY.md`, and from this phase: the advice under a `LEFT:` line for the
+  record or an empty folder; the administrator step failing for real; screen 2's second
+  layout, the box (at Text size about 150% the laptop kept each choice's text under it, and
+  nothing was cut off, in the rc's session and at the gate); **hand removal of a kept entry,
+  both ways** (Antigravity's Delete, and the written file steps for Claude desktop): at the
+  gate only one entry was kept, Antigravity's was already gone after the uninstall, and no
+  `winperf` entry was found in Claude desktop's file when it was opened, so neither route
+  was followed.
+- Seen at the gate on 0.14.0's own files (2026-12-14): the uninstaller's sentence "Usually
+  the app was running: close it completely first." under a `LEFT:` line, with Claude
+  desktop running; the result's line about the skill in each of its three cases; a
+  signed-to-signed update; Windows' administrator prompt on an update and when the service
+  is removed (the owner: the same publisher; not written out further). Not noted at the
+  gate: the uninstaller's first-window sentence, and the label of Claude desktop's control
+  for removing a left entry.
+- The skill's sentence for the first minutes after Windows starts was observed once, not as
+  a condition: asked while the service read `STOPPED`, Claude desktop said the service was
+  not installed, did not say to ask again, and did not say to run the installer; it then
+  retried by itself and answered through the service.
+- Antigravity without the service: at the gate its own model was "unavailable" after nine
+  retries, though the tool calls had answered. After an update of Antigravity it answered
+  on a retry. Cause not established. With the service it answered everything, the twelve
+  owed questions among them.
 - Seen on the laptop with the rc (2026-12-14): the uninstaller's texts in a run with
   windows; a `LEFT:` line for an entry, with Claude desktop running; the skill added from
   the released zip; Windows' prompt on a first install with the service; an Intel
@@ -451,8 +484,9 @@ person's programs (first candidate after the release); the service decides by se
 by owner; a silent uninstall keeps no reason for a failed administrator step; a real unpack
 failure is untested; the `--no-service` history sentence is wrong for a bundle's user.
 
-**Owed and not a release gate:** Antigravity's checks of Phases 10 to 12a (twelve questions
-in the plan's section B10; four stay owed on the owner's PC, the iCUE re-ask among them).
+**Owed and not a release gate:** of Antigravity's checks of Phases 10 to 12a, the twelve
+questions of the plan's section B10 were answered at the gate, with the service
+(2026-12-14); four stay owed on the owner's PC, the iCUE re-ask among them.
 The issue for the two tests that fail under load, if not yet filed
 (`build\p13-issue-flakes.md`, with this phase's readings: two starved-runner retries of
 `spinner_e2e` and two readings near the 30% line on 2026-12-13; a third retry within seven

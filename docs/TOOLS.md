@@ -228,9 +228,10 @@ All tools carry the annotations `readOnlyHint: true`, `destructiveHint: false`,
   (`recent_events`' `logs` and `event_ids`), an empty list counts as not given too;
   `providers`, which may be empty, is unchanged. The key must still be a known one: an unknown
   key is refused whatever its value. Before 0.14.0 a `null` was a wrong type and the call was
-  refused; some clients send `null`, or an empty list, for every input they leave out (seen
-  with Claude desktop on 2026-12-14: three `recent_events` calls with `messages_of` refused
-  in one answer). This is not clamping, so the rule for identifiers stands. It changes what
+  refused; a client may send `null`, or an empty list, for an input it leaves out. Claude
+  desktop's chat does something else: it sends each input's default from the schema with
+  every call (read from its log, 2026-12-14). See `recent_events`, `messages_of`, for the
+  one place where that matters in 0.14.0. This is not clamping, so the rule for identifiers stands. It changes what
   the server accepts, not what it returns: `schema_version` stays 7, and the input schemas
   are unchanged (they still give each input's one type).
 - Rates are rounded the same way in every tool: `cpu_pct_total` to 3 decimals,
@@ -1168,6 +1169,11 @@ loaded. The Security log is not readable through this tool. `window_ms_actual` i
     messages of quote marks, each written twice): 5 messages, 10 867 characters
     (`test_recent_events`). Without `messages_of` the three keys are null. `severity` still
     applies: informational events need `severity: info`.
+    **Known limit in 0.14.0:** a client that sends every input's default, as Claude desktop's
+    chat does, sends `logs` with `messages_of`, and the call is refused with the sentence
+    above ("do not give logs, providers or event_ids with it"). Seen three times on
+    2026-12-14. A query with `event_ids` gives that group with its count and newest message;
+    it does not list each message. The fix is planned for 0.14.1.
   - **Since Phase 12 item 1, pages of folded rows** (below): the list above is one page, and its
     rows can hold several events each.
   - **`log_reach`** on every answer: per log read, `oldest_utc`, the oldest event it holds; null

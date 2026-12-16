@@ -1,7 +1,7 @@
 # winperf-mcp build. MSVC, x64, C17 only (DESIGN.md D1, section 9).
 # Use the presets: cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 cmake_minimum_required(VERSION 3.25)
-project(winperf_mcp VERSION 0.14.0 LANGUAGES C)
+project(winperf_mcp VERSION 0.14.1 LANGUAGES C)
 
 if(NOT MSVC)
   message(FATAL_ERROR "winperf-mcp builds with MSVC (cl.exe) only. Open an "

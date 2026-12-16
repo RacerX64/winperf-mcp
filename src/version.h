@@ -4,7 +4,7 @@
 
 #define WP_SERVER_NAME "winperf-mcp"
 #define WP_SERVER_TITLE "Windows Performance Diagnostics"
-#define WP_SERVER_VERSION "0.14.0"
+#define WP_SERVER_VERSION "0.14.1"
 
 /* The server instructions moved to tools/playbook.c in Phase 5 (wp_server_instructions). */
 

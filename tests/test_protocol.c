@@ -182,7 +182,7 @@ static void test_legacy(void)
     CHECK(str_at(&h, "result.protocolVersion", "2025-11-25"));
     CHECK(yyjson_is_obj(at(&h, "result.capabilities.tools")));
     CHECK(str_at(&h, "result.serverInfo.name", "winperf-mcp"));
-    CHECK(str_at(&h, "result.serverInfo.version", "0.14.0"));
+    CHECK(str_at(&h, "result.serverInfo.version", "0.14.1"));
     CHECK(at(&h, "result.resultType") == NULL);
     CHECK(int_at(&h, "id") == 1);
 

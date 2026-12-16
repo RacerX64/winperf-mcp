@@ -4,6 +4,100 @@ Pull request numbers before 0.14.0, and paths under `build\`, refer to the proje
 repository and the owner's working folder. Neither is public: the public repository begins
 with 0.14.0's tree as one commit.
 
+## v0.14.1 (a patch release): one request answered beside a client's defaults, the service's state told apart, and a bundle
+
+### For people installing it
+
+- **To update** from 0.14.0: run this installer over it.
+- **One request in Claude desktop.** 0.14.0 refused the assistant's request to list one kind
+  of event's messages one by one when the app added the default for `logs` to the call. That
+  was seen on a test laptop with Claude desktop from Claude's own installer on 2026-12-14,
+  three times of three. 0.14.1 accepts `logs` beside `messages_of` when it includes that
+  group's log or is the default.
+  **Not yet shown by any run**: `messages_of` answered in the client that sent the defaults (the laptop's Claude desktop).
+- **Installed, or installed and not started yet?** In the first minutes after Windows
+  starts, the background service has not started. `history` now says so, and to ask again
+  in a few minutes; 0.14.0 answered as if the service were not installed. `server_info` tells
+  the two apart as well.
+- **A bundle.** The release holds two more files: `winperf-mcp-0.14.1.mcpb`, the same signed
+  program packed as a bundle (`.mcpb`) for AI apps that install bundles, and `server.json`,
+  the description of that bundle for the MCP Registry, which is nothing to install. A bundle
+  runs without the background service, so without `history`. The release's own job packs and
+  checks both, and both are listed in `SHA256SUMS.txt`.
+  **Not yet shown by any run**: installing the bundle in an AI app.
+- **Your PC's name in the program's log, in one case, from 0.12.1 to 0.14.0.** See the next
+  heading. Nothing left the PC by it.
+
+### A gap in the log's masking, 0.12.1 to 0.14.0
+
+The program writes one log line for each question an assistant asks, with the question's
+options, and PRIVACY.md says that text in those options is masked: your PC's name becomes
+`*`. From 0.12.1 to 0.14.0 that was untrue in one case: when a text option ended in the PC's
+name followed by a backslash, the name stayed in the line. It could appear in the two log
+files on the PC itself: `%LOCALAPPDATA%\winperf-mcp\logs\frontend.log` and, with the
+service, `C:\ProgramData\winperf-mcp\logs\service.log`. The diagnostics file drops the
+caller's text from this line, so the name did not reach a diagnostics file by it. The
+program sends its logs nowhere, so nothing left the PC. Found on 2026-12-15 while reading the
+code for the new debug line, not from a report. Fixed: the finished line is masked once more
+before it is written, with a test and a fuzz check. PRIVACY.md's sentence is true again and
+is unchanged.
+
+### What changed since 0.14.0
+
+Pull requests #6 to #8 in the public repository, and the one that set the version.
+`schema_version` stays **7**; no tool's output changed shape.
+
+**The program**
+- **`recent_events`: `logs` beside `messages_of`** (#6). Accepted when `logs` includes the
+  group's log or equals the schema's default, in any order; only the group's own log is read
+  either way. Any other `logs` is refused ("invalid input logs: with messages_of, logs must
+  include messages_of's log or be left out"). `providers` and `event_ids` beside
+  `messages_of` are refused as before ("invalid input messages_of: it names its own provider
+  and event_id; do not give providers or event_ids with it"). The input schema keeps the
+  default of `logs`; only the description of `messages_of` changed.
+- **A test that sends every input's default, for every tool** (#6): 45 inputs with a
+  default in 15 tools. No tool refuses. It fails on 0.14.0's code with the sentence the
+  laptop showed.
+- **At `--log-level debug`, a call's lists and objects are written out** (#6), one level
+  deep, masked as the ordinary line is. The default log is unchanged. The diagnostics file
+  shows that line with the caller's text left out.
+- **`server_info`: `service.registered` and `service.windows_state`** (#7), from one read of
+  Windows' list of services, made only when the service does not answer. The read changes
+  nothing. `history` has three sentences for a service that does
+  not answer: not installed; installed and not running now; reported as starting or running
+  and not answering yet.
+- **`--bundle`** (#8), the one option a bundle passes. It stands for `--no-service` and
+  `--no-log-file`, and is refused together with `--service`, `--log-file`, `--enable-ping`,
+  `--dump` and every set-up or install command. In such a copy `history` says that a bundle
+  never uses the service and what to do for history, and `server_info` has
+  `process.uses_service` and `process.from_bundle`.
+
+**The release**
+- **Five files** (#8): the signed setup, the skill's zip, the bundle, `server.json` and
+  `SHA256SUMS.txt`. The bundle's manifest takes its version and its list of tools from the
+  program itself, started as a bundle starts it; the program inside is byte for byte the
+  signed one, proven by SHA-256 before and after packing; packing twice gives the same file.
+  Nothing in the release's jobs talks to the MCP Registry.
+- **The installer's tests also run for a change to the program's version or to its set-up
+  code.** Before, a pull request that changed only those skipped them.
+
+**The skill**
+- Two changes for the new fields: it tells an installed service that has not started from
+  one that is not installed, and it does not call `history` in a copy started from a bundle.
+
+### What 0.14.0's pages got wrong
+
+- **About Claude desktop.** They said that Claude desktop's chat sends every input's default
+  with every call, "read from its log", and that what the app sends "may have changed" since
+  Phase 12. What was read were the program's own log lines, which write a list as `[..]`: the
+  four added inputs were seen, the contents of `logs` were inferred. And the same version of
+  the app (19.9903.1) from the Microsoft Store sent no defaults on the owner's PC on
+  2026-12-15: the two installs differ, and why is not established. The notes of the 0.14.0
+  release are not edited; the pages in the repository are corrected.
+- **A number.** The roadmap gave 39 inputs with a default. The test counts 45, and 9
+  without, on schemas that are unchanged since 0.14.0 but for one description. The test
+  sends all 45.
+
 ## v0.14.0 — 2026-12-15 (Phase 14): the first public release
 
 ### For people installing it

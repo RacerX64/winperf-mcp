@@ -83,7 +83,9 @@ Pull requests #6 to #8 in the public repository, and the one that set the versio
 
 **The skill**
 - Two changes for the new fields: it tells an installed service that has not started from
-  one that is not installed, and it does not call `history` in a copy started from a bundle.
+  one that is not installed; and in a copy started from a bundle it says that this copy has
+  no history, without saying that no service is installed, and gives the installer as the
+  step.
 
 ### What 0.14.0's pages got wrong
 

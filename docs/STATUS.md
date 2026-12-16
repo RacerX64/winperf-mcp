@@ -200,8 +200,9 @@ Updated at the end of every phase. This is the handoff note between conversation
   77d1f9d); `v0.14.0` tagged on it, signed and drafted (run 49376955895); the gate ran on
   the second laptop on the draft's own files, and the design reviewer's verdict is that it
   is passed. 0.14.0 was published on 2026-12-15 with one stated known limit: in Claude desktop
-  `recent_events` refuses `messages_of`, because Claude desktop's chat sends the schema's
-  default for `logs` with every call. No code changed after the tag; the fix is 0.14.1's
+  `recent_events` refuses `messages_of`, because the laptop's Claude desktop added the schema's
+  default for `logs` to the call (corrected with 0.14.1: seen on that install only, and
+  inferred from the program's log lines; `docs/CLIENTS.md`). No code changed after the tag; the fix is 0.14.1's
   first item (ROADMAP).
   **Published 2026-12-15** (step 9): the owner wrote the publisher's line and the known
   limit into the notes by hand and published; the release is marked Latest and Immutable.
@@ -303,6 +304,20 @@ Updated at the end of every phase. This is the handoff note between conversation
   (a service host exiting mid-test) passed on re-run before it merged. The wrap-up's (#71) first
   release run failed in `spinner_e2e` on a starved 2-core runner (CI run 47823825954; the MCP child
   killed at 30 s before it answered); no source change involved (summary, open items).
+- **0.14.1, built and not yet released (2026-12-15).** A patch release in the public
+  repository, three pull requests, version 0.14.1 in the tree with the fourth:
+  #6 `recent_events` answers `messages_of` beside a `logs` that a client added at its default,
+  a test that sends every input's default to every tool, a debug log line with a call's
+  lists and objects, and a gap in the log line's masking closed (0.12.1 to 0.14.0);
+  #7 `server_info` and `history` tell a service that is installed and not running from one
+  that is not installed (`service.registered`, `service.windows_state`);
+  #8 the bundle (`.mcpb`): the option `--bundle`, the packing script, a release of five
+  files with the MCP Registry's `server.json`, the tag-only job `release_bundle`.
+  `schema_version` stays 7. **Not yet shown by any run:** `messages_of` answered in the
+  client that sent the defaults; installing the bundle in an AI app; the three tag-only
+  jobs with the bundle. **Next:** `v0.14.1-rc1`, its session on the second laptop, a
+  documents pull request with what was seen, the final tag, the gate, publication by the
+  owner. Publishing to the MCP Registry is a step of its own after that, by hand.
 
 ## Practical notes (working on the owner's PC)
 
@@ -387,9 +402,12 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - **Before fixing what a client sends, read what it sends, from the client's own log.** Pull
   request #1 made `null` and empty lists count as not given, on a guess that Claude desktop
   sends them; a reproduction then showed only that the code refuses such calls, which was
-  never in doubt. The gate showed the same refusals on the fixed build. Claude desktop's own
-  log of the server, on the laptop, had the request: every input's default, `logs` among
-  them (2026-12-14).
+  never in doubt. The gate showed the same refusals on the fixed build. The file in Claude
+  desktop's log folder, on the laptop, held the program's own log lines, not the app's
+  request: seven inputs where the app's window showed three, `logs` among them, written as
+  `[..]` (2026-12-14; corrected 2026-12-15, when the same version of the app from the
+  Microsoft Store sent no defaults on the owner's PC). To see a call's lists and objects,
+  start the program with `--log-level debug` (since 0.14.1).
 - An ordinary PowerShell window can open in `C:\Windows\system32` (opened from the search
   box on the test laptop). The sign of an elevated window is the state script's line "this
   window is elevated", or the diagnostics file's "ran not elevated", not the folder.
@@ -441,6 +459,19 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
   calling anything late.
 - Check a timestamp's meaning against an independent clock before lining up oracle samples.
 - `cost_ms` moves in 15.6 ms ticks: a budget under one tick cannot be judged.
+- The whole Windows-free part of the tree builds with gcc on Linux (the schemas embedded by
+  `cmake -P cmake/embed_schemas.cmake`), so most unit tests can be run in Claude's sandbox
+  before the owner's build. It does not replace that build: MSVC's `/analyze` found what gcc
+  did not (C6054 in 0.14.1's first pull request).
+- **Windows PowerShell 5.1 writes a byte order mark into a started program's input when the
+  console's code page is UTF-8**, at the moment it starts the program; writing bytes to the
+  stream afterwards does not avoid it. The program then refuses the first message. The
+  runner's code page is UTF-8 (inferred from CI run 49652969746), the owner's PC's is not, so
+  a script that passed on the PC failed in CI. Give a started program its input from a file
+  (`scripts\package-bundle.ps1`, `tests\oracle\compare_installs.ps1`), and try a script once
+  after `chcp 65001`.
+- A long line pasted into a PowerShell window can arrive as two lines, and the second half
+  then runs as a command of its own. Keep lines for the owner short (2026-12-15).
 
 ## Phase 14 summary (complete 2026-12-15; in full: `docs/PHASE14_SUMMARY.md`)
 

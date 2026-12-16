@@ -696,12 +696,18 @@ environment is made, and it is unticked, so the owner's own run waits for approv
    (From 0.14.0 the credential names the environment, and deleting it after each signing
    means that between releases nothing can sign at all.)
 
-**The draft of a release** (Phase 14). After the signing job, `release_draft` attaches three
-files to a draft release: the signed setup, `winperf-diagnostics-skill.zip` and
-`SHA256SUMS.txt`, with notes made from the changelog's section for the version
+**The draft of a release** (Phase 14). After the signing job, `release_draft` attaches five
+files to a draft release (three until 0.14.0): the signed setup,
+`winperf-diagnostics-skill.zip`, the bundle `winperf-mcp-<version>.mcpb` with the same signed
+program in it, the MCP Registry's `server.json` for that bundle, and `SHA256SUMS.txt`, which
+lists the other four; with notes made from the changelog's section for the version
 (`installer\ci\draft-release.ps1`). It is the only job with `contents: write`. It stops
-before anything exists unless the setup's SHA-256 is the one the signing job gave and the
-zip's the one `installer_release` gave. It never publishes: the owner replaces the
+before anything exists unless the setup's SHA-256 is the one the signing job gave, the
+zip's the one `installer_release` gave and the bundle's the one `release_bundle` gave.
+(`release_bundle`, a tag-only job without a secret, packs the bundle from the signed program
+after proving by SHA-256 that it is the signing job's.) Nothing in the workflow talks to the
+registry: publishing `server.json` there is the owner's step by hand, never for a release
+candidate. It never publishes: the owner replaces the
 publisher's placeholder in the notes, reads them as GitHub shows them, and publishes by hand
 after the gate. On every pull request that builds the installer, `installer_release` runs
 the same script as a dry run on its own unsigned files.
@@ -722,6 +728,8 @@ the same script as a dry run on its own unsigned files.
   the draft's `SHA256SUMS.txt`.
 
 **Still not shown by any run:**
+- the tag-only job `release_bundle`, and `release_draft` with its two more files (0.14.1):
+  read, and every `run` block parses; they run first at `v0.14.1-rc1`;
 - that the environment refuses a run that is not for a `v*` tag: the rule is set, and
   nothing has tried it;
 - that `release_draft` does not run when the signing job refuses a tag whose commit is not

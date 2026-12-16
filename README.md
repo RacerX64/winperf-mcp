@@ -142,9 +142,10 @@ language. The measurements themselves are not expected to depend on it; that is 
 - **Graphics cards.** On NVIDIA cards: usage, memory, temperature, fan and power. On other
   cards: the adapter's name, how busy each of its engines is, and shared memory in use; no
   temperature, fan, power or clock speeds. Seen on one Intel adapter (Arc 140V, 2026-12-14).
-- **One request in Claude desktop.** In Claude desktop, as it was on 2026-12-14, the
-  assistant's request to list one kind of event's messages one by one is refused; it then
-  asks for those events another way. The fix is planned for 0.14.1.
+- **One request in Claude desktop.** In Claude desktop installed with Claude's own
+  installer, as it was on 2026-12-14, the assistant's request to list one kind of event's
+  messages one by one was refused by 0.14.0; it then asked for those events another way.
+  The fix is in 0.14.1, which is not released yet.
 - **AI apps.** The installer sets up Claude desktop and Antigravity. Any other app that can
   start a local MCP server can be set up by hand (the guide).
 - **No update check and no self-update.** The program makes no update check and contacts no

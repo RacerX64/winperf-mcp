@@ -19,6 +19,15 @@ the larger of receive rate over receive speed and send rate over send speed, in
 `disk_net_activity` and in `system_snapshot`'s `net.busiest_interface`. The new `medium` and
 `wifi` fields need no bump. Every tool's envelope says 6.
 
+**0.14.1 at a glance (`schema_version` still 7):** nothing changed shape. `recent_events`
+accepts `logs` beside `messages_of` when it includes the group's log or is the schema's
+default (section 7). `server_info` gains `service.registered` and `service.windows_state`,
+and `process.uses_service` and `process.from_bundle` (section 0). `history`'s message for a
+service that does not answer tells installed and not running from not installed, and has a
+sentence of its own for a copy started from a bundle (section 12). A new option, `--bundle`,
+for a copy that an AI app installed as a bundle: it never uses the service and keeps no log
+file.
+
 **Phase 13 at a glance (v0.13.0, `schema_version` still 7; done 2026-12-11):** one field added:
 `server_info`'s `service.token_write_restricted` (section on `server_info`). No tool's input or
 other output changed. Two things a client can now meet that it could not before: a new install

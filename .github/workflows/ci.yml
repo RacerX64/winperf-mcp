@@ -910,8 +910,11 @@ jobs:
   # check, uninstall, nothing left. Windows' own record of connections must show that the
   # compiler, the setup, the uninstaller and the program contacted nothing.
   #
-  # Skipped for a pull request that changes nothing under installer/, not this file and not
-  # scripts/build-installer.ps1. A tag's run and a run by hand always do it.
+  # Skipped for a pull request that changes nothing under installer/ or src/setup/ (the
+  # program's own set-up and install commands, which the installer runs), not this file, not
+  # scripts/build-installer.ps1 and not src/version.h (the version in the setup's name). A
+  # tag's run and a run by hand always do it. (src/setup/ and src/version.h since 0.14.1: pull
+  # request #6 changed src/setup/diag_logkinds.h and these jobs did not run.)
   #
   # The network: this job downloads one file, the Inno Setup installer, from its publisher's
   # GitHub release. That is the job's own doing, on the runner. The program, the installer it
@@ -939,9 +942,9 @@ jobs:
           if ('${{ github.event_name }}' -eq 'pull_request') {
             # the checkout is the branch merged with its base: the first parent is the base
             $changed = @(git diff --name-only HEAD^1 HEAD)
-            $hit = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' })
+            $hit = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' -or $_ -eq 'src/version.h' -or $_ -like 'src/setup/*' })
             $build = $hit.Count -gt 0
-            "changed files: $($changed.Count); of the installer or this workflow: $($hit.Count)"
+            "changed files: $($changed.Count); of the installer, the program's set-up code, the version or this workflow: $($hit.Count)"
           }
           "build=$($build.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           if (-not $build) { 'Skipped: this pull request does not change the installer.' >> $env:GITHUB_STEP_SUMMARY }
@@ -1712,7 +1715,7 @@ jobs:
           $build = $true
           if ('${{ github.event_name }}' -eq 'pull_request') {
             $changed = @(git diff --name-only HEAD^1 HEAD)
-            $build = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' }).Count -gt 0
+            $build = @($changed | Where-Object { $_ -like 'installer/*' -or $_ -eq '.github/workflows/ci.yml' -or $_ -eq 'scripts/build-installer.ps1' -or $_ -eq 'src/version.h' -or $_ -like 'src/setup/*' }).Count -gt 0
           }
           "build=$($build.ToString().ToLower())" >> $env:GITHUB_OUTPUT
 
@@ -1778,9 +1781,28 @@ jobs:
           pwsh -NoProfile -File scripts\package-bundle.ps1 -Check $bundle -Program build\release\winperf-mcp.exe
           if ($LASTEXITCODE -ne 0) { throw "package-bundle.ps1 -Check in PowerShell 7 exited with $LASTEXITCODE" }
           $bundleHash = (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLower()
+          # While a version is being tested, its section of the changelog may hold sentences that
+          # begin "Not yet shown by any run". The script carries them for a release candidate
+          # and refuses the final tag (they would be untrue in a published release's notes). So
+          # with such a section the dry run for the final tag must be that refusal, with nothing
+          # written, and the full dry runs are made for the candidate's tag.
+          $m = [regex]::Match((Get-Content CHANGELOG.md -Raw), '(?ms)^## v' + [regex]::Escape($tag.Substring(1)) + '(\s|$).*?(?=^## v|\z)')
+          $pending = $m.Success -and $m.Value -cmatch 'Not yet shown by any run'
+          "the changelog's section for $tag still says what no run has shown: $pending"
+          $full = $tag
+          if ($pending) { $full = "$tag-rc1" }
           foreach ($t in $tag, "$tag-rc1") {
             "=== a dry run for the made-up tag $t ==="
             $out = Join-Path $env:RUNNER_TEMP "draft-$t"
+            if ($pending -and $t -eq $tag) {
+              $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $t -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Out-String
+              $code = $LASTEXITCODE
+              $said
+              if ($code -ne 1 -or $said -notmatch 'still holds a sentence beginning "Not yet shown by any run"' -or (Test-Path $out)) { throw "the final tag should be refused while the changelog says what no run has shown, with nothing written (exit code $code)" }
+              $global:LASTEXITCODE = 0
+              "refused, as it must be until the changelog's section says what was seen"
+              continue
+            }
             powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $t -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun
             if ($LASTEXITCODE -ne 0) { throw "the dry run for $t exited with $LASTEXITCODE" }
             if (-not (Test-Path "$out\SHA256SUMS.txt") -or -not (Test-Path "$out\release-notes.md") -or -not (Test-Path "$out\server.json")) { throw "the dry run for $t did not write the checksums, the notes and server.json" }
@@ -1789,12 +1811,12 @@ jobs:
           }
           '=== the same in PowerShell 7 ==='
           $out = Join-Path $env:RUNNER_TEMP 'draft-pwsh'
-          pwsh -NoProfile -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Select-Object -Last 3
+          pwsh -NoProfile -File installer\ci\draft-release.ps1 -Tag $full -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 $setupHash -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -Exe build\release\winperf-mcp.exe -OutDir $out -DryRun | Select-Object -Last 3
           if ($LASTEXITCODE -ne 0) { throw "the dry run in PowerShell 7 exited with $LASTEXITCODE" }
-          if ((Get-FileHash "$out\SHA256SUMS.txt").Hash -ne (Get-FileHash (Join-Path $env:RUNNER_TEMP "draft-$tag\SHA256SUMS.txt")).Hash) { throw 'PowerShell 7 wrote another SHA256SUMS.txt than Windows PowerShell 5.1' }
+          if ((Get-FileHash "$out\SHA256SUMS.txt").Hash -ne (Get-FileHash (Join-Path $env:RUNNER_TEMP "draft-$full\SHA256SUMS.txt")).Hash) { throw 'PowerShell 7 wrote another SHA256SUMS.txt than Windows PowerShell 5.1' }
           '=== a setup that is not the verified one: must stop before anything is written ==='
           $out = Join-Path $env:RUNNER_TEMP 'draft-mismatch'
-          $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $tag -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 ('0' * 64) -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -OutDir $out -DryRun | Out-String
+          $said = powershell -NoProfile -ExecutionPolicy Bypass -File installer\ci\draft-release.ps1 -Tag $full -Repo $env:GITHUB_REPOSITORY -Setup $env:SETUP -SetupSha256 ('0' * 64) -SkillZip $zip -SkillSha256 $zipHash -Bundle $bundle -BundleSha256 $bundleHash -OutDir $out -DryRun | Out-String
           $code = $LASTEXITCODE
           $said
           if ($code -ne 1 -or $said -notmatch 'is not the file the signing job verified' -or (Test-Path $out)) { throw "a mismatch should end with exit code 1 and its reason, with nothing written (exit code $code)" }

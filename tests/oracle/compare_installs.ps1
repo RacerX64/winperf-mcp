@@ -156,38 +156,69 @@ if ($Exe -like (Join-Path $env:ProgramFiles '*')) { $where = 'Program Files' }
 elseif ($Exe -like (Join-Path $env:LOCALAPPDATA 'Programs\*')) { $where = 'your Programs folder' }
 
 # ---- talking to it: one JSON-RPC message a line, as an AI app does ---------------------------
-$psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $Exe
-$psi.Arguments = '--stdio --no-log-file --log-level error'
-if ($NoService) { $psi.Arguments += ' --no-service' }
-$psi.UseShellExecute = $false
-$psi.RedirectStandardInput = $true
-$psi.RedirectStandardOutput = $true
-$psi.CreateNoWindow = $true
-$psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
-$script:Proc = [System.Diagnostics.Process]::Start($psi)
-$script:NextId = 1
+# The requests of one start are written to a temporary file, and the program reads them from
+# it through cmd's "<". They are not sent through this shell: Windows PowerShell 5.1 writes a
+# byte order mark into a started program's input, at the moment it starts it, when the
+# console's code page is UTF-8 (65001), and the program then refuses the first message.
+# (Seen with scripts\package-bundle.ps1 in CI run 49652969746 and on the owner's PC after
+# "chcp 65001", 2026-12-15. Writing bytes to the stream itself, as this script did before,
+# comes too late.) The file is made in the account's temporary folder and removed afterwards.
+# So there is no open conversation: a start gets all its requests at once, and the calls that
+# need an earlier answer (a process to look at, found by find_processes) go in a second start.
+$script:ProgramArguments = '--stdio --no-log-file --log-level error'
+if ($NoService) { $script:ProgramArguments += ' --no-service' }
 
-function Send-Line([string]$Json) {
-    # bytes, not text: Windows PowerShell's text writer could put a byte-order mark first
-    $bytes = [System.Text.Encoding]::ASCII.GetBytes($Json + "`n")
-    $script:Proc.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-    $script:Proc.StandardInput.BaseStream.Flush()
+function Message([int]$Id, [string]$Method, $Params) {
+    return (@{ jsonrpc = '2.0'; id = $Id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 8)
 }
 
-function Request([string]$Method, $Params) {
-    $id = $script:NextId
-    $script:NextId++
-    Send-Line (@{ jsonrpc = '2.0'; id = $id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 8)
-    while ($true) {
-        $task = $script:Proc.StandardOutput.ReadLineAsync()
-        if (-not $task.Wait(90000)) { throw "$Method`: no reply in 90 s" }
-        $line = $task.Result
-        if ($null -eq $line) { throw "$Method`: the program ended without a reply" }
-        if ($line.Length -eq 0) { continue }
-        $msg = $null
-        try { $msg = $line | ConvertFrom-Json } catch { continue }
-        if ($null -ne $msg -and ($msg.PSObject.Properties.Name -contains 'id') -and $msg.id -eq $id) { return $msg }
+function Plan([string]$Label, [string]$Tool, [hashtable]$Arguments) {
+    return @{ Label = $Label; Tool = $Tool; Arguments = $Arguments; Id = 0 }
+}
+
+# One start of the program: initialize (id 1), tools/list (id 2), then the planned calls
+# (ids from 3). Returns the replies by id.
+function Run-Start([int]$Number, $Planned) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add((Message 1 'initialize' @{ protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name = 'compare-installs'; version = '1' } }))
+    $lines.Add('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    $lines.Add((Message 2 'tools/list' @{}))
+    $id = 3
+    foreach ($c in $Planned) {
+        $c.Id = $id
+        $lines.Add((Message $id 'tools/call' @{ name = $c.Tool; arguments = $c.Arguments }))
+        $id++
+    }
+    $inFile = [System.IO.Path]::GetTempFileName()
+    try {
+        if ("$Exe$inFile" -match '["%]') { throw 'a path holds a quotation mark or a percent sign, and the program cannot be given its requests from a file' }
+        [System.IO.File]::WriteAllBytes($inFile, [System.Text.Encoding]::ASCII.GetBytes(($lines -join "`n") + "`n"))
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $env:ComSpec
+        $psi.Arguments = '/d /s /c ""' + $Exe + '" ' + $script:ProgramArguments + ' < "' + $inFile + '""'
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.CreateNoWindow = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        if (-not $proc.WaitForExit(300000)) {
+            try { $proc.Kill() } catch { }
+            throw "start $Number`: the program did not end within 300 s"
+        }
+        $proc.WaitForExit()
+        $replies = @{}
+        foreach ($line in ($outTask.Result -split "`r?`n")) {
+            if ($line.Length -eq 0) { continue }
+            $msg = $null
+            try { $msg = $line | ConvertFrom-Json } catch { continue }
+            if ($null -ne $msg -and ($msg.PSObject.Properties.Name -contains 'id') -and $null -ne $msg.id) { $replies[[int]$msg.id] = $msg }
+        }
+        if (-not $replies.ContainsKey(1) -or -not (Has $replies[1] 'result')) { throw "start $Number`: the program did not answer initialize" }
+        return $replies
+    } finally {
+        if (Test-Path -LiteralPath $inFile) { Remove-Item -LiteralPath $inFile -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -224,11 +255,16 @@ function Walk($Node, [string]$Path) {
     $script:Census[$Path][1]++
 }
 
-function Call-Tool([string]$Label, [string]$Tool, [hashtable]$Arguments) {
-    $entry = [ordered]@{ label = $Label; tool = $Tool; outcome = ''; via_service = $null; elevated = $null; cost_ms = $null
+# What one planned call's reply held, as counts. $Start is the start it was sent in.
+function Record-Call([int]$Start, $Planned, $Replies) {
+    $Label = [string]$Planned.Label
+    $entry = [ordered]@{ label = $Label; tool = [string]$Planned.Tool; start = $Start; outcome = ''; via_service = $null; elevated = $null; cost_ms = $null
                          truncated = $null; degraded_count = 0; degraded = @(); fields = @() }
-    $reply = Request 'tools/call' @{ name = $Tool; arguments = $Arguments }
-    if (Has $reply 'error') {
+    $reply = $null
+    if ($Replies.ContainsKey([int]$Planned.Id)) { $reply = $Replies[[int]$Planned.Id] }
+    if ($null -eq $reply) {
+        $entry.outcome = 'no reply (the program ended first)'
+    } elseif (Has $reply 'error') {
         $entry.outcome = 'protocol error (text not shown)'
     } elseif ((Has $reply.result 'isError') -and $reply.result.isError) {
         $text = ''
@@ -278,7 +314,7 @@ function Call-Tool([string]$Label, [string]$Tool, [hashtable]$Arguments) {
     }
     $nulls = 0
     foreach ($f in $entry.fields) { $nulls += $f.nulls }
-    Say ("{0,-34} {1}   via_service {2}   degraded {3}   fields {4}   nulls {5}" -f $Label, $entry.outcome, $entry.via_service, $entry.degraded_count, @($entry.fields).Count, $nulls)
+    Say ("{0,-34} start {6}   {1}   via_service {2}   degraded {3}   fields {4}   nulls {5}" -f $Label, $entry.outcome, $entry.via_service, $entry.degraded_count, @($entry.fields).Count, $nulls, $Start)
     [void]$script:Calls.Add($entry)
     return $reply
 }
@@ -287,55 +323,72 @@ function Call-Tool([string]$Label, [string]$Tool, [hashtable]$Arguments) {
 $script:Calls = New-Object System.Collections.Generic.List[object]
 $run = [ordered]@{ state = ''; run_utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'); program_in = $where; no_service_option = [bool]$NoService
                    service_state = ''; process_events_state = ''; server_version = ''; tools_listed = 0; network_latency_listed = $false; calls = @() }
-try {
-    [void](Request 'initialize' @{ protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name = 'compare-installs'; version = '1' } })
-    Send-Line '{"jsonrpc":"2.0","method":"notifications/initialized"}'
-    $listed = @((Request 'tools/list' @{}).result.tools | ForEach-Object { [string]$_.name })
-    $run.tools_listed = $listed.Count
-    $run.network_latency_listed = $listed -contains 'network_latency'
-
-    $info = Call-Tool 'server_info' 'server_info' @{}
-    $data = $info.result.structuredContent.data
-    if (Has $data 'server') { if (Has $data.server 'version') { $run.server_version = [string]$data.server.version } }
-    if (Has $data 'service') {
-        if (Has $data.service 'state') { $run.service_state = [string]$data.service.state }
-        if ((Has $data.service 'process_events') -and (Has $data.service.process_events 'state')) { $run.process_events_state = [string]$data.service.process_events.state }
-    } else { $run.service_state = '(not asked: --no-service)' }
-    if ($NoService) { $run.state = 'no-service' }
-    elseif ($run.service_state -eq 'running') { $run.state = 'with-service' }
-    else { $run.state = 'without-service' }
-    Say "state: $($run.state); the program is in $where; version $($run.server_version); service: $($run.service_state); process events: $($run.process_events_state)"
-    Say "tools listed: $($listed.Count); network_latency listed: $($run.network_latency_listed) (never called by this script)"
-    Say ''
-
-    foreach ($i in 1, 2, 3) { [void](Call-Tool "system_snapshot #$i" 'system_snapshot' @{ window_seconds = 1 }) }
-    [void](Call-Tool 'top_processes' 'top_processes' @{ window_seconds = 1; top_n = 25 })
+# The first start: every call that needs no earlier answer, in the order they always had.
+# system_snapshot's three calls come first after server_info, so "time for a first answer
+# after starting" (the install guide, section 11) is measured in this start, as before.
+$first = @(
+    (Plan 'server_info' 'server_info' @{}),
+    (Plan 'system_snapshot #1' 'system_snapshot' @{ window_seconds = 1 }),
+    (Plan 'system_snapshot #2' 'system_snapshot' @{ window_seconds = 1 }),
+    (Plan 'system_snapshot #3' 'system_snapshot' @{ window_seconds = 1 }),
+    (Plan 'top_processes' 'top_processes' @{ window_seconds = 1; top_n = 25 }),
     # processes to look at closely, chosen by kind and not by name: this PowerShell itself, a
     # host of Windows services, Windows' session manager's client-server process, and the
     # System process (pid 4)
-    [void](Call-Tool 'process_detail: own' 'process_detail' @{ pid = $PID; window_seconds = 1 })
-    foreach ($kind in @(@('a service host', 'svchost.exe'), @('csrss', 'csrss.exe'))) {
-        $found = Call-Tool "find_processes: $($kind[0])" 'find_processes' @{ name = $kind[1] }
-        $rows = @()
-        if ((Has $found 'result') -and (Has $found.result 'structuredContent') -and (Has $found.result.structuredContent.data 'processes')) { $rows = @($found.result.structuredContent.data.processes) }
-        if ($rows.Count -gt 0) { [void](Call-Tool "process_detail: $($kind[0])" 'process_detail' @{ pid = [int64]$rows[$rows.Count - 1].pid; window_seconds = 1 }) }
-        else { Say "process_detail: $($kind[0]): not called, no such process was found" }
-    }
-    [void](Call-Tool 'process_detail: System (pid 4)' 'process_detail' @{ pid = 4; window_seconds = 1 })
-    [void](Call-Tool 'cpu_core_activity' 'cpu_core_activity' @{ window_seconds = 1 })
-    [void](Call-Tool 'gpu_activity' 'gpu_activity' @{ window_seconds = 1 })
-    [void](Call-Tool 'disk_net_activity' 'disk_net_activity' @{ window_seconds = 1 })
-    [void](Call-Tool 'recent_events' 'recent_events' @{})
-    [void](Call-Tool 'startup_items' 'startup_items' @{})
-    [void](Call-Tool 'services_overview' 'services_overview' @{ window_seconds = 1; filter = 'all'; top_n = 200 })
-    [void](Call-Tool 'drive_health' 'drive_health' @{})
-    [void](Call-Tool 'wmi_activity' 'wmi_activity' @{ window_seconds = 1 })
-    [void](Call-Tool 'history (cpu)' 'history' @{})
-    [void](Call-Tool 'history (processes)' 'history' @{ metric = 'processes' })
-} finally {
-    try { $script:Proc.StandardInput.Close() } catch { }
-    if (-not $script:Proc.WaitForExit(5000)) { try { $script:Proc.Kill() } catch { } }
+    (Plan 'process_detail: own' 'process_detail' @{ pid = $PID; window_seconds = 1 }),
+    (Plan 'find_processes: a service host' 'find_processes' @{ name = 'svchost.exe' }),
+    (Plan 'find_processes: csrss' 'find_processes' @{ name = 'csrss.exe' }),
+    (Plan 'process_detail: System (pid 4)' 'process_detail' @{ pid = 4; window_seconds = 1 }),
+    (Plan 'cpu_core_activity' 'cpu_core_activity' @{ window_seconds = 1 }),
+    (Plan 'gpu_activity' 'gpu_activity' @{ window_seconds = 1 }),
+    (Plan 'disk_net_activity' 'disk_net_activity' @{ window_seconds = 1 }),
+    (Plan 'recent_events' 'recent_events' @{}),
+    (Plan 'startup_items' 'startup_items' @{}),
+    (Plan 'services_overview' 'services_overview' @{ window_seconds = 1; filter = 'all'; top_n = 200 }),
+    (Plan 'drive_health' 'drive_health' @{}),
+    (Plan 'wmi_activity' 'wmi_activity' @{ window_seconds = 1 }),
+    (Plan 'history (cpu)' 'history' @{}),
+    (Plan 'history (processes)' 'history' @{ metric = 'processes' })
+)
+$r1 = Run-Start 1 $first
+if (-not $r1.ContainsKey(2) -or -not (Has $r1[2] 'result')) { throw 'start 1: the program did not answer tools/list' }
+$listed = @($r1[2].result.tools | ForEach-Object { [string]$_.name })
+$run.tools_listed = $listed.Count
+$run.network_latency_listed = $listed -contains 'network_latency'
+
+Say 'start 1 of 2: every call that needs no earlier answer'
+$info = Record-Call 1 $first[0] $r1
+if ($null -eq $info -or -not (Has $info 'result') -or -not (Has $info.result 'structuredContent')) { throw 'start 1: server_info gave no answer' }
+$data = $info.result.structuredContent.data
+if (Has $data 'server') { if (Has $data.server 'version') { $run.server_version = [string]$data.server.version } }
+if (Has $data 'service') {
+    if (Has $data.service 'state') { $run.service_state = [string]$data.service.state }
+    if ((Has $data.service 'process_events') -and (Has $data.service.process_events 'state')) { $run.process_events_state = [string]$data.service.process_events.state }
+} else { $run.service_state = '(not asked: --no-service)' }
+if ($NoService) { $run.state = 'no-service' }
+elseif ($run.service_state -eq 'running') { $run.state = 'with-service' }
+else { $run.state = 'without-service' }
+Say "state: $($run.state); the program is in $where; version $($run.server_version); service: $($run.service_state); process events: $($run.process_events_state)"
+Say "tools listed: $($listed.Count); network_latency listed: $($run.network_latency_listed) (never called by this script)"
+Say ''
+$found = @{}
+for ($i = 1; $i -lt $first.Count; $i++) { $found[[string]$first[$i].Label] = Record-Call 1 $first[$i] $r1 }
+
+# The second start: the two processes that find_processes found in the first.
+$second = @()
+foreach ($kind in @('a service host', 'csrss')) {
+    $reply = $found["find_processes: $kind"]
+    $rows = @()
+    if ((Has $reply 'result') -and (Has $reply.result 'structuredContent') -and (Has $reply.result.structuredContent 'data') -and (Has $reply.result.structuredContent.data 'processes')) { $rows = @($reply.result.structuredContent.data.processes) }
+    if ($rows.Count -gt 0) { $second += ,(Plan "process_detail: $kind" 'process_detail' @{ pid = [int64]$rows[$rows.Count - 1].pid; window_seconds = 1 }) }
+    else { Say "process_detail: $kind`: not called, no such process was found" }
 }
+Say ''
+if ($second.Count -gt 0) {
+    Say 'start 2 of 2: the calls that needed an answer of the first start'
+    $r2 = Run-Start 2 $second
+    foreach ($c in $second) { [void](Record-Call 2 $c $r2) }
+} else { Say 'start 2 of 2: not made, no call needed it' }
 
 # ToArray, not @(...): Windows PowerShell 5.1 fails on @() around a generic list of these
 # entries ("Argument types do not match").

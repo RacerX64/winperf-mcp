@@ -18,6 +18,6 @@ body:
     id: version
     attributes:
       label: winperf-mcp version, if it matters
-      placeholder: "0.14.0"
+      placeholder: "0.14.1"
     validations:
       required: false

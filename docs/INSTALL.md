@@ -368,7 +368,8 @@ named the program behind 7 of 10 of WMI's clients with the service and 6 of 10 w
 30 minutes unless asked otherwise, and the second run followed a restart.
 
 **After Windows starts, the service starts a few minutes later.** Until then `history`
-answers that the service is "not installed or not started"; afterwards it covers only the
+answers that the service "is installed and not running now", and to ask again in a few
+minutes (0.14.0 answered "not installed or not started" here); afterwards it covers only the
 time since the service started, and says so.
 
 ## 12. When something is not as described
@@ -379,9 +380,16 @@ add the skill (section 6).
 **The assistant says `history` is not available.** The message says why and what to do. The
 common one: "history needs the background service, which is not installed or not started on
 this PC. Run the winperf-mcp installer and choose "With the background service". The other
-tools work without it." That is not a fault: it is the install you chose. With the service
-installed you can see the same sentence in the first few minutes after Windows starts: the
-service starts a little later than Windows. Ask again after a few minutes.
+tools work without it." That is not a fault: it is the install you chose.
+
+With the service installed, the first few minutes after Windows starts give another one:
+"history needs the background service. It is installed and not running now. Windows starts
+it a few minutes after the PC starts: ask again in a few minutes. If it is still not running
+then, restart Windows; or run the winperf-mcp installer again and choose "With the
+background service", which starts it (Windows asks for an administrator's approval once)."
+And when Windows reports the service starting or running and it does not answer yet, the
+message says so, and to ask again in a few minutes. (0.14.0 gave the first sentence in all
+three cases.)
 
 **"Use winperf" finds no such tool.** The app was not set up, or was running while the
 installer ran. Close it completely, run `winperf-mcp.exe --list-clients`, and register it

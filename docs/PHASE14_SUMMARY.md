@@ -14,8 +14,11 @@ assistant with or without the background service, and remove it again.
 changed: an input sent as `null` counts as not given.
 
 0.14.0 was published with one stated known limit, found at the gate: Claude desktop's
-request for `recent_events`' `messages_of` is refused, because Claude desktop's chat sends
-the schema's default for `logs` with every call. The fix is planned for 0.14.1.
+request for `recent_events`' `messages_of` is refused, because the Claude desktop on the test
+laptop added the schema's default for `logs` to the call. The fix is planned for 0.14.1.
+(Corrected with 0.14.1: this page said "Claude desktop's chat sends the default with every
+call". It was seen on the laptop's install only, and inferred from the program's log lines;
+the Microsoft Store package of the same version sent no defaults. `docs/CLIENTS.md`.)
 
 The order of work: everything that could be built and tested in the private repository
 first (pull requests #92 to #109 there); then a written plan, one step at a time,
@@ -95,7 +98,8 @@ replaced by a script; screenshots never left the laptop.
   cases, the uninstaller's texts including the new sentence with an app running, an update
   from the candidate to the release (the build id changed for program and service), and
   twelve owed questions in Antigravity. It showed that `messages_of` was still refused.
-  The owner read the request from Claude desktop's own log on the laptop, and the design
+  The owner read the program's log lines in Claude desktop's log folder on the laptop (not
+  the app's request, as this page said until 0.14.1), and the design
   reviewer judged the gate passed with a stated known limit.
 - **The download as a stranger gets it** (2026-12-15, signed out, in a private window): the
   checksums agree and the signer is the publisher. Edge still warns and needs "Keep", then
@@ -119,10 +123,13 @@ replaced by a script; screenshots never left the laptop.
 ## Known limit in 0.14.0
 
 **In Claude desktop, as it was on 2026-12-14, `recent_events` refuses `messages_of`.** At
-the gate, three times of three. Claude desktop's chat sent each input's default from the
-schema with the call, `logs` among them, and `messages_of` does not accept `logs` beside
-it. In Phase 12 the same request was answered in Claude desktop on the owner's PC, so what
-the app sends may have changed since; not established. The assistant then asks by event
+the gate, three times of three. The laptop's Claude desktop added four inputs to the call,
+at the schema's defaults where the program's log line shows their values; `logs` was among
+them, and that it held its default is inferred. `messages_of` did not accept `logs` beside
+it. In Phase 12 the same request was answered in Claude desktop on the owner's PC: that PC
+has the Microsoft Store package of the same version, which sent no defaults on 2026-12-15,
+so the two installs differ; why is not established. (Corrected with 0.14.1; before, this
+paragraph said the app's chat sends every default, and that it may have changed since.) The assistant then asks by event
 id, which gives a group's count and newest message and not each message. A search of every
 input with a default found no second case. The fix is 0.14.1's first item.
 
@@ -211,8 +218,8 @@ program's name reads `***`. Each is in the ROADMAP.
 
 ## Open items
 
-- **0.14.1:** `messages_of` with a client that sends every default, first; then the bundle
-  for Claude desktop. ROADMAP.
+- **0.14.1:** `messages_of` beside a default that a client adds, and the bundle: merged on
+  2026-12-15; the release candidate and its laptop session are next. STATUS and ROADMAP.
 - **Phase 15:** the announcement. **Phase 16:** other AI assistants; the skill for
   Antigravity is a candidate there; the issue for the OpenAI desktop app is still unfiled.
 - **Owed and not a release gate:** four of Antigravity's checks that need the owner's PC,

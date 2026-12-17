@@ -727,9 +727,15 @@ the same script as a dry run on its own unsigned files.
 - the skill's zip, rebuilt from the tag on the owner's PC, has the SHA-256 beside its name in
   the draft's `SHA256SUMS.txt`.
 
+**What 0.14.1's release candidates showed** (`v0.14.1-rc1`, run 49791952906, and
+`v0.14.1-rc2`, run 49825615684, both 2026-12-16 and green): the signing job's second output,
+the signed program's SHA-256, reached `release_bundle`; that job packed the bundle only
+after finding the program to be the signed one; `release_draft` took the three jobs' files,
+found each to be the verified one, and left a draft with five files, read back by name and
+size. Each candidate's bundle was downloaded from its draft and its manifest accepted by the
+bundle tool's `validate` outside CI.
+
 **Still not shown by any run:**
-- the tag-only job `release_bundle`, and `release_draft` with its two more files (0.14.1):
-  read, and every `run` block parses; they run first at `v0.14.1-rc1`;
 - that the environment refuses a run that is not for a `v*` tag: the rule is set, and
   nothing has tried it;
 - that `release_draft` does not run when the signing job refuses a tag whose commit is not

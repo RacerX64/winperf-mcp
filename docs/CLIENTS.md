@@ -815,6 +815,77 @@ the "before".
   (its output schema says so). A bundle will start the program the same way, so the bundle's
   design has to say what its user reads there.
 
+### 0.14.1: a look on the owner's PC with the program started as a bundle (2026-12-16)
+
+Not a test of an installed bundle: the signed program of `v0.14.1-rc1`, taken out of that
+candidate's bundle (SHA-256 checked, signature valid), started with `--stdio --bundle` from
+an entry changed by hand, in Claude desktop (the Microsoft Store package) and in Antigravity.
+Each settings file was copied first and put back, its SHA-256 the same. The installed
+0.13.0 and its service were not touched. `--bundle` keeps no log: the record is the window.
+
+- **Both apps:** `server_info` with `process.from_bundle` true, `process.uses_service` false
+  and no `service` object; fourteen tools, no `network_latency`; `history`'s sentence for a
+  bundle, word for word; the question for each message of event 7045 answered (that the
+  calls were `messages_of` is inferred from the answers).
+- **Claude desktop, with 0.14.0's skill:** it had read `server_info` one turn earlier and
+  still called `history`, four calls in one batch, all refused. Its answer said this copy
+  "is installed without" the service and gave the installer as the step, on a PC where an
+  installed copy's service was running. 0.14.0's skill keyed its rule on `service.state`
+  and said nothing of a missing `service` object.
+- **What changed for it:** the skill's bundle bullet (0.14.1): this copy has no history; a
+  `history` call that went out in the first batch is refused as expected and not repeated;
+  no statement that no service is installed.
+- **The look repeated with the amended bullet,** the question asked first in a new chat:
+  `server_info` and four `history` calls went out in one batch, the four refused at once.
+  The answer: "this copy has no background service and so no recorded history", and the
+  installer as the step for the future. A later turn in that chat was not tried there.
+- **What it could not show:** `service.registered` and `service.windows_state` (not read
+  under `--bundle`, nor while the PC's service runs), and anything about the `messages_of`
+  fix (this install sent no defaults).
+
+### 0.14.1: the release candidate on the test laptop (2026-12-16 and 17)
+
+The files of `v0.14.1-rc2`, from the draft. Windows 11 Home, Smart App Control on, a standard
+account; Claude desktop from Claude's own installer, and Antigravity. Claude desktop's
+version was not written down at the session: it read 19.9903.1 on 2026-12-15 and 19.28495.1
+on 2026-12-17.
+
+- **`messages_of` and the added inputs: not seen again.** With `--log-level debug` added to
+  the entry by hand, 0.14.1's debug lines show four `messages_of` calls with no `logs`
+  beside them; the ordinary lines show `minutes_back`, `severity`, `messages_of` and
+  `max_messages`. On the published 0.14.0, an hour earlier, three `messages_of` lines had
+  no `logs` either. On 2026-12-14 the same install's calls had seven inputs, `logs` and
+  `top_n` among them, and were refused three times of three. So the install stopped adding
+  them between those days; an update of the app may be why, and that is not established.
+  A call with `logs` beside `messages_of` has still not been seen answered in a real
+  client; the test `all_defaults` sends that shape.
+- **A direct question made no winperf call.** "List each message of the Service Control
+  Manager event 7045 in the System log from the last 30 days.": three times of three,
+  Claude desktop wrote and ran its own PowerShell instead.
+- **The bundle installed in Claude desktop** (no skill in the account): by dragging the
+  file onto the Extensions page, or through that page's Advanced settings; a double-click
+  opened Windows' "select which app" dialog. The page showed the name, version 0.14.1 and
+  fourteen tool names (for `history` only its name), and the app's warning for every
+  extension. Installed, it ran from `Claude Extensions\local.mcpb.racerx64.winperf-mcp`
+  under the account's `AppData\Roaming\Claude` with `--stdio --bundle`; the program there
+  had the signed program's SHA-256. Ten minutes ago: four `history` calls refused with the
+  bundle's sentence; a later turn in the same chat made no call. Removed with Uninstall;
+  no file named winperf was left under Claude's folder.
+- **After a restart, with the service installed, from the standard account:** Windows
+  reported the service stopped (exit code 1077), and `server_info` said `"state":"absent"`,
+  `"registered":true`, `"windows_state":"stopped"`. With 0.14.1's skill the assistant said
+  the history "comes from winperf's background service, which is installed but hadn't
+  started yet after the restart", and did not say to run the installer. About five minutes
+  later the service ran and `history` answered.
+- **A bundle and an install at once:** Claude desktop listed "winperf-mcp" (the bundle) and
+  "winperf" (the installer's entry), with no message. The first question went to "winperf".
+  Asked for both, the assistant showed two `server_info` answers and told them apart by
+  `from_bundle`. For the past, "winperf"'s `history` was refused four times (no service was
+  installed at that step); in a later turn the assistant said "That copy has no history on
+  this PC. I'll try the second winperf install". Asked to quote the skill's bundle bullet,
+  it gave 0.14.1's text whole.
+- **Antigravity** answered its question after the update.
+
 ## Claude desktop
 
 **Where the config is.** In the app: **Settings → Desktop app → Extensions → Local MCP

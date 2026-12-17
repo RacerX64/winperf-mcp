@@ -10,11 +10,16 @@ with 0.14.0's tree as one commit.
 
 - **To update** from 0.14.0: run this installer over it.
 - **One request in Claude desktop.** 0.14.0 refused the assistant's request to list one kind
-  of event's messages one by one when the app added the default for `logs` to the call. That
-  was seen on a test laptop with Claude desktop from Claude's own installer on 2026-12-14,
-  three times of three. 0.14.1 accepts `logs` beside `messages_of` when it includes that
-  group's log or is the default.
-  **Not yet shown by any run**: `messages_of` answered in the client that sent the defaults (the laptop's Claude desktop).
+  of event's messages one by one when the app added the default for `logs` to the call,
+  seen on a test laptop on 2026-12-14, three times of three. 0.14.1 accepts `logs` beside
+  `messages_of` when it includes that group's log or is the default. Not shown in that app:
+  on 2026-12-16 the same install no longer added `logs` to the call (read from the
+  program's debug line), and no refusal was seen on 0.14.0 or on 0.14.1. The fix rests on a test
+  that sends the request as it was seen on 2026-12-14. The app's version was 19.9903.1 on
+  2026-12-15 and 19.28495.1 on 2026-12-17; which of the two ran on 2026-12-16 was not
+  written down. The same 19.9903.1 from the Microsoft Store did not add the inputs on
+  another PC on 2026-12-15. So an update of the app may have ended it, and that is not
+  established.
 - **Installed, or installed and not started yet?** In the first minutes after Windows
   starts, the background service has not started. `history` now says so, and to ask again
   in a few minutes; 0.14.0 answered as if the service were not installed. `server_info` tells
@@ -24,7 +29,10 @@ with 0.14.0's tree as one commit.
   the description of that bundle for the MCP Registry, which is nothing to install. A bundle
   runs without the background service, so without `history`. The release's own job packs and
   checks both, and both are listed in `SHA256SUMS.txt`.
-  **Not yet shown by any run**: installing the bundle in an AI app.
+  Installing the bundle was shown on a test laptop on 2026-12-16 (Claude desktop from
+  Claude's own installer, Smart App Control on): by dragging the file onto Claude desktop's
+  Extensions page, or through that page's Advanced settings. A double-click on the file did
+  not install it there. The guide's section 13 has what was seen.
 - **Your PC's name in the program's log, in one case, from 0.12.1 to 0.14.0.** See the next
   heading. Nothing left the PC by it.
 

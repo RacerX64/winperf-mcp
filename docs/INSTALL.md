@@ -39,6 +39,9 @@ The [latest release](../../../releases/latest) has:
 
 - `winperf-mcp-setup-<version>.exe`, the installer;
 - `winperf-diagnostics-skill.zip`, an optional skill for your assistant (section 6);
+- from 0.14.1: `winperf-mcp-<version>.mcpb`, the same signed program as a bundle for an AI
+  app that installs bundles (section 13), and `server.json`, a description of that bundle
+  for the MCP Registry, which is nothing to install;
 - `SHA256SUMS.txt`, the SHA-256 of each file.
 
 The release's page lists three more things, which GitHub adds by itself: two "Source code"
@@ -367,6 +370,11 @@ named the program behind 7 of 10 of WMI's clients with the service and 6 of 10 w
 `recent_events` found no group in the first run and 10 in the second: it looks at the last
 30 minutes unless asked otherwise, and the second run followed a restart.
 
+**0.14.1's own files gave the same picture** (the same laptop, 2026-12-16 and 17; the table
+above stays as measured on 0.14.0's files). One row is new: `server_info` has a field that
+says whether Windows has the service registered; it holds a value when the service does not
+answer, and is empty while it runs.
+
 **After Windows starts, the service starts a few minutes later.** Until then `history`
 answers that the service "is installed and not running now", and to ask again in a few
 minutes (0.14.0 answered "not installed or not started" here); afterwards it covers only the
@@ -411,3 +419,55 @@ folders and addresses left out. Nothing is sent: you read the file, then attach 
 the file, from your question and from the answer you quote.
 
 **A security problem** is not reported in an issue: see [SECURITY.md](../SECURITY.md).
+
+## 13. The bundle
+
+From 0.14.1 a release also holds `winperf-mcp-<version>.mcpb`. It is the same signed program
+as the installer installs, packed as a bundle for an AI app that installs bundles. Beside
+the program it holds one small file that names it and lists its tools.
+
+**Everything in this section was seen on one install of one app on one day:** Claude desktop
+from Claude's own installer, on a test laptop with Windows 11 Home and Smart App Control on,
+2026-12-16 and 17. Another app, or another version of this one, may differ.
+
+**What a bundle lacks.** It never uses the background service, also when one is installed on
+the PC: so no `history`, which the assistant is told in a sentence when it asks. It has no
+network test. It keeps no log file and no data folder. Every other tool works as in the
+install "For my AI assistant only". If you want the past hour, use the installer and choose
+"With the background service".
+
+**Check the file first**, as for the installer (section 2): its SHA-256 must be the one
+beside its name in `SHA256SUMS.txt`.
+
+```
+Get-FileHash .\winperf-mcp-<version>.mcpb -Algorithm SHA256
+```
+
+**Install it.** Two ways worked:
+
+- In Claude desktop: Settings, Desktop app, "Manage" beside Extensions; drag the file onto
+  that page.
+- On the same page, through its Advanced settings, choosing the file.
+
+A double-click on the file did not install it: Windows asked which app should open it.
+
+Claude desktop then shows the bundle's name and version, the list of its tools, and a warning:
+"Installing will grant this extension access to everything on your computer. Any developer
+information shown has not been verified by Anthropic. Ensure you trust the source of this
+extension before installation." That is the app's own text, shown for every extension; it is
+not a finding about this one. The program in the bundle only reads, as the installed one
+does (PRIVACY.md). After a second question, "Do you want to install winperf-mcp?", the
+extension was listed as enabled and running; the app did not ask to be restarted.
+
+**What was checked on the laptop.** The program inside the installed bundle had the SHA-256
+of the signed program that the same release's installer installs, and a valid signature with
+the publisher's name: it is the same file.
+
+**Remove it.** On the extension's page: Uninstall. Afterwards no file of winperf-mcp was
+found under Claude desktop's folder, and there is no log or data folder to remove.
+
+**A bundle and an install at once.** The installer does not notice a bundle, and a bundle
+does not notice an install. With both, Claude desktop listed two servers, "winperf-mcp" (the
+bundle) and "winperf" (the installer's), without any message, and the assistant went to the
+installed one first. Keep one. For history: the installer with
+"With the background service", and remove the bundle.

@@ -318,6 +318,19 @@ Updated at the end of every phase. This is the handoff note between conversation
   jobs with the bundle. **Next:** `v0.14.1-rc1`, its session on the second laptop, a
   documents pull request with what was seen, the final tag, the gate, publication by the
   owner. Publishing to the MCP Registry is a step of its own after that, by hand.
+  **2026-12-16 and 17: two release candidates and the laptop.** `v0.14.1-rc1` (run
+  49791952906) ran the three tag-only jobs with the bundle for the first time, green. A look
+  on the owner's PC with the rc's signed program started as a bundle starts it led to one
+  change of the skill's bundle bullet (pull request #10), so `v0.14.1-rc2` (run
+  49825615684, green) is the candidate the laptop saw. The session held: five files and
+  their checks; the bundle alone; 0.14.0 to rc2 with the service; the service's state read
+  from a standard account after a restart; the installer on top of a bundle; removal, the
+  laptop clean. **Not shown: `messages_of` beside `logs` in a real client**, because the
+  laptop's Claude desktop no longer added `logs` on 2026-12-16; the fix rests on the test.
+  The changelog says what was seen in place of its two "Not yet shown by any run"
+  sentences. **Next:** the workflow started by hand on `main` and its dry run for v0.14.1,
+  read; the final tag; the gate on the laptop (G1 to G4, the final skill's zip in place of
+  rc2's); publication by the owner; the download signed out.
 
 ## Practical notes (working on the owner's PC)
 
@@ -472,6 +485,17 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
   after `chcp 65001`.
 - A long line pasted into a PowerShell window can arrive as two lines, and the second half
   then runs as a command of its own. Keep lines for the owner short (2026-12-15).
+- **An edit made by a script is read in the page afterwards, the whole section, before it
+  is called done.** In 0.14.1 a script cut `docs\ROADMAP.md` at the first of two "To decide:"
+  bullets: 72 lines of Phase 14 were repeated and the paragraph the edit was meant to
+  correct stayed. It was reported as corrected, accepted by description and search, merged,
+  and found two days later (2026-12-17).
+- **Write down each app's version at the start of every session on a test PC.** Claude
+  desktop on the laptop read 19.9903.1 on 2026-12-15 and 19.28495.1 on 2026-12-17, and the
+  session of 2026-12-16, where its behaviour had changed, did not record which it ran.
+- On an update, the installer's screen for the AI apps shows greyed boxes and "Already set
+  up. Nothing to do.": that is right, and the install goes on with Next. A page for a test
+  PC says so (the owner stopped there for a while, 2026-12-16).
 
 ## Phase 14 summary (complete 2026-12-15; in full: `docs/PHASE14_SUMMARY.md`)
 

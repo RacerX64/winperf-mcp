@@ -34,6 +34,9 @@ Each of these was asked in Claude desktop during testing and answered from measu
 
 **[The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest)** has the installer,
 `winperf-mcp-setup-<version>.exe`, and `SHA256SUMS.txt` to check your download against.
+From 0.14.1, which is not released yet, a release also holds the same signed program as a
+bundle (`.mcpb`) for an AI app that installs bundles; it runs without the background
+service, so without history ([the guide, section 13](docs/INSTALL.md#13-the-bundle)).
 
 The installer and the program are signed. The certificate was issued to the author as an
 individual, so Windows shows a person's name as the publisher, not a company's. The notes of

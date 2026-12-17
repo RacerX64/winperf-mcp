@@ -332,8 +332,10 @@ Updated at the end of every phase. This is the handoff note between conversation
   read; the final tag; the gate on the laptop (G1 to G4, the final skill's zip in place of
   rc2's); publication by the owner; the download signed out.
   **Published 2026-12-17: `v0.14.1`,** on dc578f4, marked Latest and Immutable, five files.
-  The summary is below ("0.14.1 summary"). **Next for 0.14.1:** publishing `server.json` to
-  the MCP Registry, a batch of its own, by the owner's hand, with a proposal first.
+  The summary is below ("0.14.1 summary"). **In the MCP Registry since 2026-12-17:**
+  `io.github.RacerX64/winperf-mcp` version 0.14.1, published by the owner's hand with
+  `mcp-publisher` v1.8.34; the registry's record equals the release's `server.json`
+  (`docs/BUILDING.md`). Nothing of 0.14.1 is open.
 
 ## Practical notes (working on the owner's PC)
 
@@ -505,6 +507,20 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
 - **A release candidate and the release have the same build id when only documents changed
   between them.** The program file's SHA-256 tells them apart, not the build id
   (0.14.1's gate plan first said the build id would change).
+- **Before a `gh` or `git` command that changes or deletes something, the folder is
+  checked** (`git remote -v`, or the prompt). The archived private repository's folder and
+  the public one's sit side by side; on 2026-12-17 a delete was run in the wrong one and
+  found nothing.
+- **At a consent page the owner stops and says what it lists before pressing Authorize,**
+  and the page for such a step puts that stop on a line of its own. The same for any step
+  that cannot be undone or that grants access to an account. On 2026-12-17 the registry's
+  consent page was not read before authorizing; its listing was read afterwards and the
+  authorization revoked.
+- **`mcp-publisher` is checked by Sigstore, not by `gh attestation verify`,** which finds
+  nothing for it (HTTP 404). The rule for this tool: a named release at least a day old;
+  three SHA-256 readings that agree; then the release's `.sigstore.json` bundle verified
+  with Sigstore's own verifier, requiring the identity of the registry's `release.yml` at
+  the tag and GitHub Actions as issuer, before anything is unpacked (`docs/BUILDING.md`).
 - On an update, the installer's screen for the AI apps shows greyed boxes and "Already set
   up. Nothing to do.": that is right, and the install goes on with Next. A page for a test
   PC says so (the owner stopped there for a while, 2026-12-16).
@@ -550,8 +566,8 @@ that damaged a ROADMAP section and was reported as done; the laptop page's wordi
 installer's greyed boxes; the apps' versions not written down, twice; notes saved to the
 wrong folder.
 
-**Open.** Publishing to the MCP Registry, as its own batch. The ROADMAP's candidates from
-the session. (The drafts of the two release candidates were deleted, rc1's before the
+**Open.** Nothing of the release itself: it was published to the MCP Registry on
+2026-12-17 (`docs/BUILDING.md`). The ROADMAP's candidates from the session remain. (The drafts of the two release candidates were deleted, rc1's before the
 laptop session and rc2's after publication; their tags stay.)
 
 ## Phase 14 summary (complete 2026-12-15; in full: `docs/PHASE14_SUMMARY.md`)

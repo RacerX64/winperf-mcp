@@ -1001,7 +1001,8 @@ Registry. What was built differs from the paragraph below in three ways: the bun
 one option, `--bundle`, which stands for `--no-service` and `--no-log-file`; a release holds
 five files, the bundle and the registry's `server.json` among them, both in
 `SHA256SUMS.txt`; and `history` and `server_info` say that a copy runs from a bundle.
-Publishing to the registry is a later step, by hand, after 0.14.1 is published. Installing
+Publishing to the registry is a later step, by hand, a batch of its own with a proposal
+first; 0.14.1 was published on 2026-12-17. Installing
 it was shown on the test laptop on 2026-12-16 (`docs/INSTALL.md` section 13,
 `docs/CLIENTS.md`). The text below is the record of the decision as it was made.
 
@@ -1047,6 +1048,11 @@ Each was seen once, on the install named; `docs/CLIENTS.md` has the records.
   Claude desktop that was a folder `Claude Extensions\local.mcpb.racerx64.winperf-mcp` under
   the account's `AppData\Roaming\Claude`. That is another program's own storage, seen on one
   version; whether to read it at all is the first thing to decide.
+- **A newer bundle over an installed one.** At the gate (2026-12-17) a second file of the
+  same name and version, dragged onto the Extensions page, opened the installed extension's
+  page and installed nothing. What Claude desktop does with a file of a higher version is
+  not known. For the next release's session on the laptop: install the older bundle, then
+  drag in the newer one, and write down what is offered.
 - **A double-click on a `.mcpb` file** opened Windows' "select which app" dialog on the
   laptop and installed nothing. The guide says so; nothing in this project sets a file type.
 - **A direct question answered without winperf.** "List each message of the Service Control

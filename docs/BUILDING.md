@@ -733,7 +733,10 @@ the signed program's SHA-256, reached `release_bundle`; that job packed the bund
 after finding the program to be the signed one; `release_draft` took the three jobs' files,
 found each to be the verified one, and left a draft with five files, read back by name and
 size. Each candidate's bundle was downloaded from its draft and its manifest accepted by the
-bundle tool's `validate` outside CI.
+bundle tool's `validate` outside CI. The final tag `v0.14.1` (run 50084142861, 2026-12-17)
+gave the same, with a draft that is not a pre-release. The skill's zip of `v0.14.1-rc2` and
+that of `v0.14.1` hold the same `SKILL.md` and differ in SHA-256: each entry of the zip is
+dated by the tagged commit.
 
 **Still not shown by any run:**
 - that the environment refuses a run that is not for a `v*` tag: the rule is set, and

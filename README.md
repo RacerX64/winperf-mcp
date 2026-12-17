@@ -10,7 +10,7 @@ tools only read. It sends nothing over the network unless you switch on its one 
 
 A real answer to "Why is my PC slow?" on the owner's PC (Claude desktop, 2026-12-15).
 
-**Public beta, version 0.14.0**, published on 2026-12-15.
+**Public beta, version 0.14.1**, published on 2026-12-17.
 [The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest) has the
 installer; "Download" below says how to check it before you run it.
 
@@ -34,7 +34,7 @@ Each of these was asked in Claude desktop during testing and answered from measu
 
 **[The latest release](https://github.com/RacerX64/winperf-mcp/releases/latest)** has the installer,
 `winperf-mcp-setup-<version>.exe`, and `SHA256SUMS.txt` to check your download against.
-From 0.14.1, which is not released yet, a release also holds the same signed program as a
+From 0.14.1 a release also holds the same signed program as a
 bundle (`.mcpb`) for an AI app that installs bundles; it runs without the background
 service, so without history ([the guide, section 13](docs/INSTALL.md#13-the-bundle)).
 
@@ -146,9 +146,9 @@ language. The measurements themselves are not expected to depend on it; that is 
   cards: the adapter's name, how busy each of its engines is, and shared memory in use; no
   temperature, fan, power or clock speeds. Seen on one Intel adapter (Arc 140V, 2026-12-14).
 - **One request in Claude desktop.** In Claude desktop installed with Claude's own
-  installer, as it was on 2026-12-14, the assistant's request to list one kind of event's
-  messages one by one was refused by 0.14.0; it then asked for those events another way.
-  The fix is in 0.14.1, which is not released yet.
+  installer, the assistant's request to list one kind of event's messages one by one was
+  refused by 0.14.0 on 2026-12-14. On 2026-12-16 the same install no longer sent the
+  request in that form. 0.14.1 accepts the request in the form that was refused.
 - **AI apps.** The installer sets up Claude desktop and Antigravity. Any other app that can
   start a local MCP server can be set up by hand (the guide).
 - **No update check and no self-update.** The program makes no update check and contacts no

@@ -179,8 +179,8 @@ Updated at the end of every phase. This is the handoff note between conversation
   marked Latest and Immutable, from the public repository `RacerX64/winperf-mcp`; the
   download was checked as a stranger gets it. One stated known limit: `messages_of` in
   Claude desktop. Summary below, and in full in `docs/PHASE14_SUMMARY.md`.
-  **Next: Phase 15** (the announcement; ROADMAP). 0.14.1: the `messages_of` fix first, then
-  the bundle for Claude desktop. Then Phase 16 (other AI assistants).
+  **Next: Phase 15** (the announcement; ROADMAP). 0.14.1 was published on 2026-12-17 (its
+  summary is below). Then Phase 16 (other AI assistants).
   The record of the phase, as it went. **Built, not finished (2026-12-13).** Everything that
   can be built and tested in the private repository is merged, pull requests from #92,
   version 0.14.0 in the tree. (On 2026-12-13: no tag, no release, the repository private.)
@@ -331,6 +331,9 @@ Updated at the end of every phase. This is the handoff note between conversation
   sentences. **Next:** the workflow started by hand on `main` and its dry run for v0.14.1,
   read; the final tag; the gate on the laptop (G1 to G4, the final skill's zip in place of
   rc2's); publication by the owner; the download signed out.
+  **Published 2026-12-17: `v0.14.1`,** on dc578f4, marked Latest and Immutable, five files.
+  The summary is below ("0.14.1 summary"). **Next for 0.14.1:** publishing `server.json` to
+  the MCP Registry, a batch of its own, by the owner's hand, with a proposal first.
 
 ## Practical notes (working on the owner's PC)
 
@@ -490,12 +493,66 @@ Gathered 2026-12-04 from every phase's lessons; read these before the first comm
   bullets: 72 lines of Phase 14 were repeated and the paragraph the edit was meant to
   correct stayed. It was reported as corrected, accepted by description and search, merged,
   and found two days later (2026-12-17).
-- **Write down each app's version at the start of every session on a test PC.** Claude
-  desktop on the laptop read 19.9903.1 on 2026-12-15 and 19.28495.1 on 2026-12-17, and the
-  session of 2026-12-16, where its behaviour had changed, did not record which it ran.
+- **Read each app's version at the start and at the end of every session on a test PC, and
+  write both down.** Claude desktop on the laptop read 19.9903.1 on 2026-12-15, 19.28495.1
+  on the morning of 2026-12-17 and 19.39161.0 that afternoon: it updates itself, and a
+  session can straddle an update. The session of 2026-12-16, where its behaviour had
+  changed, and the gate of 2026-12-17 did not record which version they ran.
+- **A note for a test PC is opened by a command that names its folder**
+  (`notepad C:\wp-test\notes\<name>.txt`), not saved through Notepad's dialog: at the gate
+  the owner's notes went to Downloads, the mask script found none of them, and they were
+  masked in a second pass (2026-12-17).
+- **A release candidate and the release have the same build id when only documents changed
+  between them.** The program file's SHA-256 tells them apart, not the build id
+  (0.14.1's gate plan first said the build id would change).
 - On an update, the installer's screen for the AI apps shows greyed boxes and "Already set
   up. Nothing to do.": that is right, and the install goes on with Next. A page for a test
   PC says so (the owner stopped there for a while, 2026-12-16).
+
+## 0.14.1 summary (published 2026-12-17)
+
+A patch release in the public repository: seven pull requests (#6 to #11 and the wrap-up),
+two release candidates, the final tag. `schema_version` stays 7; no tool's output changed
+shape.
+
+**What it holds.** `recent_events` accepts `logs` beside `messages_of` when it includes the
+group's log or is the schema's default (#6), with a test that sends every input's default to
+every tool, a debug log line that shows a call's lists and objects, and a gap in the log
+line's masking closed. `server_info` and `history` tell a service that is installed and not
+running from one that is not installed (#7). The bundle (#8): the option `--bundle`, the
+packing script, a release of five files with the MCP Registry's `server.json`, the job
+`release_bundle`. The pages and the version (#9), the skill's bundle bullet (#10), what the
+laptop showed (#11).
+
+**How it was released.** `v0.14.1-rc1` (run 49791952906) ran the three tag-only jobs with
+the bundle for the first time. A look on the owner's PC changed one bullet of the skill, so
+`v0.14.1-rc2` (run 49825615684) was the candidate the laptop saw, on 2026-12-16 and 17. The
+documents pull request replaced the changelog's two "Not yet shown by any run" sentences;
+a run started by hand on `main` (50077493210) showed the release script's dry run for
+v0.14.1 complete; the final tag (run 50084142861) left the draft. The gate ran on the
+laptop on the draft's files, then one short visit for the final bundle; the owner published
+by hand, and checked the download.
+
+**Shown on a real PC.** The five files and their checks, twice. 0.14.0 to the candidate and
+the candidate to the release, with the service, signed over signed. The service's state
+read from a standard account after a restart, and the assistant's words with the new skill.
+The bundle installed in Claude desktop by two routes, its program the signed one, removed
+without a trace; the installer on top of a bundle.
+
+**Not shown.** A `messages_of` call with `logs` beside it answered in a real client: the
+laptop's Claude desktop had stopped adding `logs` by 2026-12-16, and the fix rests on the
+test. A newer bundle over an older one: the same version was not installed over itself,
+and a higher version was not tried. Both are in the ROADMAP.
+
+**What went wrong on the way; most have a practical note above:** a script's byte order
+mark under a UTF-8 console (a failed CI run); a commit left out of a push; a script edit
+that damaged a ROADMAP section and was reported as done; the laptop page's wording at the
+installer's greyed boxes; the apps' versions not written down, twice; notes saved to the
+wrong folder.
+
+**Open.** Publishing to the MCP Registry, as its own batch. The ROADMAP's candidates from
+the session. (The drafts of the two release candidates were deleted, rc1's before the
+laptop session and rc2's after publication; their tags stay.)
 
 ## Phase 14 summary (complete 2026-12-15; in full: `docs/PHASE14_SUMMARY.md`)
 

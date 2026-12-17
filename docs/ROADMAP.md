@@ -944,7 +944,8 @@ In this order:
 
 ## Done in 0.14.1 — `recent_events` answers `messages_of` when a client sends `logs`' default beside it  (found at the gate, 2026-12-14; merged 2026-12-15, pull request #6)
 
-At the gate, on the test laptop, Claude desktop (19.9903.1, from Claude's own installer)
+At the gate, on the test laptop, Claude desktop (from Claude's own installer; 19.9903.1 as
+read on 2026-12-15)
 was refused `messages_of` three times of three. The app's window showed a call with three
 inputs, and the program's log line for it had seven: the four added ones in the order of
 the input schema and, where their values show, at the schema's defaults. That `logs` held
@@ -962,95 +963,18 @@ with this as a stated known limit.
 - **Decided and built:** `messages_of` accepts `logs` beside it when `logs` includes the
   group's log or is the schema's default; `providers` and `event_ids` beside it stay refused
   (`docs/TOOLS.md` section 7). The schema keeps the default of `logs`.
-- **Not yet shown:** `messages_of` answered in the client that sent the defaults. The
-  release candidate's session on the laptop is to show it.
-- **Candidates, to find why one install adds defaults and the other does not (not
-  planned):** the Microsoft Store package on the laptop; Claude's own installer on a PC
-  without Smart App Control; something per device that the app's version does not show.
-- **To decide:** the bundle for Claude desktop (the candidate below); the exit code of a silent
-  install that ends NOT FINISHED, before any route that reads it; the wording of `history`'s
-  message without the service; the proposed test switch for the third message box.
-- **From CI:** the two tests that fail under load (`logfile_win`, `stdio_e2e`); the actions that
-  target an older Node.js.
-- **The uninstaller's result when something that should have gone is still there** (added
-  2026-12-12 by the design reviewer; its own item, after the batch for the pages for strangers
-  and before the gate, so that the laptop sees the final screens once). A tester is a person,
-  and a person can read `REMOVED, WITH n THING(S) FOR YOU TO KNOW` and the first block and
-  stop, while the block that says something could not be removed comes last (BUILDING.md). It
-  starts with a design batch, nothing built, proposing: (1) how the program's own lines tell
-  the kinds apart (could not be removed, against left on purpose) in `--uninstall-user`'s
-  output and its exit codes (D24), with every line it can write listed; (2) the order on the
-  uninstaller's screen: what could not be removed first, then what was left on purpose or
-  kept, then the file that goes at the next restart; (3) the heading when something that
-  should have gone is still there, so that it no longer reads as a plain REMOVED; (4) a
-  switch in the test build that makes each case happen, so that CI shows the screen, its
-  layout at the three text sizes and the copied text; (5) what changes in the gate plan's "you
-  should see" lines; (6) (added 2026-12-12, from pull request #98) the installer's second
-  screen's sentence for each choice, so that it does not say less than the complete list of
-  changes two screens later: for the first choice it reads "Adds to this PC: one file in your
-  own folder", and the complete list names the folder with the uninstaller, the Installed apps
-  entry, an entry and a backup per AI app, the record of them and the log. The wording of the
-  heading, of the program's lines and of the second screen's sentences is the design
-  reviewer's to approve before anything is built; the laptop then sees every changed screen
-  once. Also for that wording (added 2026-12-13, from pull request #99): the second screen says
-  of the service that "it can read programs that belong to Windows and to other accounts",
-  which says more than was measured: more of them, not all (a protected Windows process was
-  refused with the service too). The guide quotes the sentence correctly; the installer's
-  sentence is what changes. The install guide tells a person to read
-  the uninstaller's result to the end, whatever the heading becomes.
-
-### Recorded from the release candidate's laptop session  (the design reviewer, 2026-12-14; for after 0.14.0, none built)
-
-- **A tool reports the PC's offset from UTC.** On the laptop the assistant gave times in UTC
-  and asked the person for the time zone. The skill says "local time", and no tool gives the
-  offset that would let the assistant follow it.
-- **The uninstaller looks whether an AI app is running, and offers Check again**, as Setup's
-  fourth screen does. 0.14.0 says it in words only: the first window says that a running
-  app's entry cannot be removed, and the result says "Usually the app was running: close it
-  completely first."
-- **The signing identifiers that are not secrets move from the environment's secrets to its
-  variables**, so that the signing job's log reads plainly: in 0.14.0's log the program's
-  name reads `***`, because one secret's value equals it. Decide then which of the five are
-  secrets at all. The signing job is not changed between the rc that proved it and 0.14.0.
-- **`history`'s message tells "installed, not started yet" from "not installed".** Today the
-  program knows only that nothing answers at the service's pipe, and calls that state
-  `absent`: one sentence for both, ending "Run the winperf-mcp installer", which is wrong
-  advice in the first minutes after Windows starts (the service is a delayed start). To
-  tell them apart it would have to ask Windows' service manager whether a service named
-  `winperf-mcp` is registered, and its state: a read the set-up commands make
-  (`--verify-install`) and a tool call does not make today. Until then the guide and the
-  skill say to ask again after a few minutes.
-
-## Candidates — What the service shows of another person's programs  (after 0.14.0; each changes D16 and is decided on its own)
-
-Recorded in Phase 14 (the owner, on the design reviewer's recommendation, 2026-12-13). D16
-withholds what needs a program opened in another signed-in person's session. Two things it
-does not reach were read from the code and are said plainly in 0.14.0 (the installer's
-screens 2 and 3, PRIVACY.md, the guide's table); the behaviour is not changed in 0.14.0.
-In this order:
-
-1. **`history` leaves out programs in another person's session.** `history` opens no program,
-   so D16's rule never applied to it: with the service it holds, for every program on the PC,
-   the name, process number and figures of the last hour, and with process events on the
-   exact starts, stops and exit codes. To decide: what is stored, what is returned, and what
-   the schema says. First candidate after the release.
-2. **The service decides by a program's owner as well as its session.** A service or a
-   scheduled task under another person's account runs in session 0, where the service opens
-   it like any other program there. Deciding by owner would withhold it as that person's
-   session is withheld.
-
-## Planned for 0.14.1, first — `recent_events` answers `messages_of` when a client sends every default  (found at the gate, 2026-12-14)
-
-Claude desktop's chat sends each input's default from the schema with every call (read from
-its log on the test laptop: three calls). `logs` has a default, System and Application, and
-0.14.0 refuses `messages_of` beside `logs`. At the gate, Claude desktop refused `messages_of`
-three times of three. In Phase 12 it was answered in Claude desktop on the owner's PC
-(`docs/CLIENTS.md`: the questions of 2026-12-05 and the re-check of Phase 12a list
-`messages_of` calls with their answers), so what the app sends may have changed since; not
-established. After a refusal the assistant asks by event id, which gives a group's count
-and newest message and not each message. 0.14.0 was published on 2026-12-15 with this as a
-stated known limit.
-
+- **Not shown in that client.** At the release candidate's session on the laptop
+  (2026-12-16) the same install no longer added `logs` to the call: the program's debug
+  line shows `messages_of` alone, on four calls, and 0.14.0's log an hour earlier shows the
+  same on three. No refusal was seen on either version. The fix rests on the test below, which sends
+  the request as it was seen on 2026-12-14.
+- **Candidate: the cause of the added inputs, now that they have stopped (not planned).**
+  The laptop's Claude desktop read 19.9903.1 on 2026-12-15 and 19.28495.1 on 2026-12-17;
+  which of the two ran on 2026-12-16 was not written down. The same 19.9903.1 from the
+  Microsoft Store did not add the inputs on the owner's PC on 2026-12-15. So an update of
+  the app may have ended it, and that is not established. What could still tell: the
+  Microsoft Store package on the laptop; Claude's own installer on a PC without Smart App
+  Control; something per device that the app's version does not show.
 - **The test** `all_defaults` sends every input's default, for every tool: 45 inputs with a
   default in 15 tools, and 9 without. No tool refuses.
 - **The search of 2026-12-14 found no second case** (the design reviewer read it): of the
@@ -1077,9 +1001,9 @@ Registry. What was built differs from the paragraph below in three ways: the bun
 one option, `--bundle`, which stands for `--no-service` and `--no-log-file`; a release holds
 five files, the bundle and the registry's `server.json` among them, both in
 `SHA256SUMS.txt`; and `history` and `server_info` say that a copy runs from a bundle.
-Publishing to the registry is a later step, by hand, after 0.14.1 is published. **Not yet
-shown:** installing the bundle in an AI app (the release candidate's laptop session). The
-text below is the record of the decision as it was made.
+Publishing to the registry is a later step, by hand, after 0.14.1 is published. Installing
+it was shown on the test laptop on 2026-12-16 (`docs/INSTALL.md` section 13,
+`docs/CLIENTS.md`). The text below is the record of the decision as it was made.
 
 Decided by the owner and the design reviewer on 2026-12-13: the bundle ships in 0.14.1, not
 0.14.0, and 0.14.0's pages do not mention one. Kind A (it carries the signed program, proven
@@ -1112,6 +1036,34 @@ program by a test, telling the user about the log folder that outlives removal,
 `--verify-install`'s wording from a bundle's copy, install instructions that use dragging
 (double-click does not work on the Store install), and preparing the user for Claude desktop's
 own warning. A bundle is not a way to install beside the service: the installer is.
+
+## Candidates from 0.14.1's laptop session and looks  (2026-12-16 and 17; not scheduled)
+
+Each was seen once, on the install named; `docs/CLIENTS.md` has the records.
+
+- **The installer does not notice an installed bundle.** With both, Claude desktop lists two
+  servers, "winperf" and "winperf-mcp", and says nothing. To notice one, the installer (or
+  `--verify-install`) would have to read where an app keeps its extensions: on the laptop's
+  Claude desktop that was a folder `Claude Extensions\local.mcpb.racerx64.winperf-mcp` under
+  the account's `AppData\Roaming\Claude`. That is another program's own storage, seen on one
+  version; whether to read it at all is the first thing to decide.
+- **A double-click on a `.mcpb` file** opened Windows' "select which app" dialog on the
+  laptop and installed nothing. The guide says so; nothing in this project sets a file type.
+- **A direct question answered without winperf.** "List each message of the Service Control
+  Manager event 7045 in the System log from the last 30 days." made no winperf call on the
+  laptop, three times of three: Claude desktop wrote and ran its own PowerShell. On the
+  owner's PC the same question made `messages_of` calls. To look at: what the tool's
+  description and the skill say that would make `recent_events` the first choice there.
+- **`history`'s sentence for a bundle** tells the user to install with the installer, also
+  when an installed copy with a running service is already on the PC (the owner's PC,
+  2026-12-16). It is incomplete, not false. It could say "this copy" in place of implying
+  that nothing is installed. Left as it is for 0.14.1; the skill's bullet carries the
+  correction.
+- **The skill and the first batch.** The skill asks for `server_info` "with the first
+  batch", and its first route lists `history` in that batch, so a copy from a bundle gets
+  four `history` calls refused before `from_bundle` is read. The refusal is instant and the
+  answer is right; making `history` wait would cost every user with the service a round
+  trip. Recorded, not planned.
 
 ## Phase 15 and Phase 16  (after 0.14.0 is published)
 

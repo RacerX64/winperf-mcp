@@ -195,7 +195,8 @@ reliable shape:
   is off unless you add it yourself, the items of a list or an object among a question's options
   are written too, masked the same way. The service's log also records
   which account may connect to it, by the last number of its security ID only, and now and then
-  the file name of a program it saw start or stop.
+  the file name of a program it saw start or stop. From 0.14.1: a copy started from a bundle
+  keeps no log file and no data folder.
 - **Removing what it keeps in your account.** `--uninstall-user` removes the entries this
   program added to AI apps, their backups, its record of them and its own log, and tells you
   anything it left and why. An entry is still this program's own, and is removed whole, when

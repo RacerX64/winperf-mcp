@@ -1216,7 +1216,7 @@ loaded. The Security log is not readable through this tool. `window_ms_actual` i
     event_ids with it"). A `logs` that is wrong by itself (a name that is not a log, a repeat,
     not a list) is refused as it is without `messages_of`.
     Why: a client may send every input's default with every call. Seen on the test laptop on
-    2026-12-14 (Claude desktop 19.9903.1 from Claude's own installer): the app's window showed
+    2026-12-14 (Claude desktop from Claude's own installer, 19.9903.1 as read on 2026-12-15): the app's window showed
     a call with three inputs, and the program's log line for it had seven, the four added ones
     in the order of the input schema and, where their values show, at the schema's defaults.
     0.14.0 refused `messages_of` beside any `logs`, so those calls failed, three of three. That

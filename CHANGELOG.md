@@ -4,7 +4,7 @@ Pull request numbers before 0.14.0, and paths under `build\`, refer to the proje
 repository and the owner's working folder. Neither is public: the public repository begins
 with 0.14.0's tree as one commit.
 
-## v0.14.1 (a patch release): one request answered beside a client's defaults, the service's state told apart, and a bundle
+## v0.14.1 — 2026-12-17 (a patch release): one request answered beside a client's defaults, the service's state told apart, and a bundle
 
 ### For people installing it
 

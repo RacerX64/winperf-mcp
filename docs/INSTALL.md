@@ -426,9 +426,11 @@ From 0.14.1 a release also holds `winperf-mcp-<version>.mcpb`. It is the same si
 as the installer installs, packed as a bundle for an AI app that installs bundles. Beside
 the program it holds one small file that names it and lists its tools.
 
-**Everything in this section was seen on one install of one app on one day:** Claude desktop
-from Claude's own installer, on a test laptop with Windows 11 Home and Smart App Control on,
-2026-12-16 and 17. Another app, or another version of this one, may differ.
+**Everything in this section was seen on one install of one app:** Claude desktop from
+Claude's own installer, on a test laptop with Windows 11 Home and Smart App Control on, on
+2026-12-16 and 17. The app updated itself in those days; the published bundle was installed
+on its version 19.39161.0 on 2026-12-17. Another app, or another version of this one, may
+differ.
 
 **What a bundle lacks.** It never uses the background service, also when one is installed on
 the PC: so no `history`, which the assistant is told in a sentence when it asks. It has no
@@ -451,7 +453,8 @@ Get-FileHash .\winperf-mcp-<version>.mcpb -Algorithm SHA256
 
 A double-click on the file did not install it: Windows asked which app should open it.
 
-Claude desktop then shows the bundle's name and version, the list of its tools, and a warning:
+Claude desktop then shows the bundle's name and version, a one-line description under the
+name, the list of its tools, and a warning:
 "Installing will grant this extension access to everything on your computer. Any developer
 information shown has not been verified by Anthropic. Ensure you trust the source of this
 extension before installation." That is the app's own text, shown for every extension; it is
@@ -465,6 +468,11 @@ the publisher's name: it is the same file.
 
 **Remove it.** On the extension's page: Uninstall. Afterwards no file of winperf-mcp was
 found under Claude desktop's folder, and there is no log or data folder to remove.
+
+**Update it.** Uninstall the old one on the extension's page, then install the new file.
+Dragging a second file of the same name and version onto the page opened the page of the
+extension already installed, and installed nothing (2026-12-17). What the app does with a
+file of a higher version is not known yet.
 
 **A bundle and an install at once.** The installer does not notice a bundle, and a bundle
 does not notice an install. With both, Claude desktop listed two servers, "winperf-mcp" (the

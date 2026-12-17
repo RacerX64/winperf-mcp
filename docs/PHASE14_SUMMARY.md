@@ -218,8 +218,7 @@ program's name reads `***`. Each is in the ROADMAP.
 
 ## Open items
 
-- **0.14.1:** `messages_of` beside a default that a client adds, and the bundle: merged on
-  2026-12-15; the release candidate and its laptop session are next. STATUS and ROADMAP.
+- **0.14.1:** published on 2026-12-17. STATUS has its summary.
 - **Phase 15:** the announcement. **Phase 16:** other AI assistants; the skill for
   Antigravity is a candidate there; the issue for the OpenAI desktop app is still unfiled.
 - **Owed and not a release gate:** four of Antigravity's checks that need the owner's PC,

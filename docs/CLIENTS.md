@@ -886,6 +886,35 @@ on 2026-12-17.
   it gave 0.14.1's text whole.
 - **Antigravity** answered its question after the update.
 
+### 0.14.1: the gate, and a visit, on the test laptop (2026-12-17)
+
+The files of the final tag `v0.14.1`, from the draft, before publication. Claude desktop
+updated itself on this day: it read 19.28495.1 in the morning and 19.39161.0 after the
+gate. No About window was read during the gate; by the owner's recollection it ran under
+19.28495.1 and the app updated at the gate's one restart, after the uninstall.
+
+- **The gate:** five files with their checks; the final setup over the release candidate's
+  install, with the service: `INSTALLED`, both apps "already set up. Nothing to do.", and
+  the installed program then had the final signed program's SHA-256 (the build id is the
+  same for the candidate and the release: they are built from the same program source and
+  differ in their signatures). The final skill's zip in place of the candidate's. A
+  question answered in Claude desktop and in Antigravity (2.40.1, read after the gate).
+  Removal, the laptop clean.
+- **A bundle of the same name and version over an installed one: not installed.** With the
+  candidate's bundle installed, dragging the final file onto the Extensions page, and onto
+  its Advanced settings, opened the page of the extension already installed; nothing
+  offered to install, update or replace. A higher version was not tried.
+- **No `messages_of` call was made** by the slow-PC question with the final skill (18
+  winperf calls, one of them an ordinary listing of events).
+- **The visit, 15:24 to 15:36 local, Claude desktop 19.39161.0 read first and last:** the
+  final bundle from the gate's downloads, its SHA-256 checked, dragged onto the Extensions
+  page with no winperf extension installed. The page: the name, a one-line description
+  under it (the manifest's), Install, the app's warning in the same words as on
+  2026-12-16, "All requirements met", the tools. Installed; a question answered;
+  `server_info` with `from_bundle` true, `uses_service` false and no `service` object; the
+  program inside the installed bundle had the final signed program's SHA-256, a valid
+  signature and the publisher's name. Uninstall left nothing in Claude's extensions folder.
+
 ## Claude desktop
 
 **Where the config is.** In the app: **Settings → Desktop app → Extensions → Local MCP

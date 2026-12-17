@@ -1001,8 +1001,8 @@ Registry. What was built differs from the paragraph below in three ways: the bun
 one option, `--bundle`, which stands for `--no-service` and `--no-log-file`; a release holds
 five files, the bundle and the registry's `server.json` among them, both in
 `SHA256SUMS.txt`; and `history` and `server_info` say that a copy runs from a bundle.
-Publishing to the registry is a later step, by hand, a batch of its own with a proposal
-first; 0.14.1 was published on 2026-12-17. Installing
+0.14.1 was published on 2026-12-17, and to the registry the same day, by the owner's hand
+(`docs/BUILDING.md`). Installing
 it was shown on the test laptop on 2026-12-16 (`docs/INSTALL.md` section 13,
 `docs/CLIENTS.md`). The text below is the record of the decision as it was made.
 
@@ -1053,6 +1053,11 @@ Each was seen once, on the install named; `docs/CLIENTS.md` has the records.
   page and installed nothing. What Claude desktop does with a file of a higher version is
   not known. For the next release's session on the laptop: install the older bundle, then
   drag in the newer one, and write down what is offered.
+- **Publishing to the registry from a workflow.** A candidate, not a plan: a workflow
+  started by hand that signs in to the registry with GitHub's OIDC token, so that no
+  program runs on the owner's PC and no token is stored there. It needs a design of its
+  own: a separate workflow, `id-token: write`, nothing shared with the signing jobs. In
+  0.14.1 the owner ran the registry's `mcp-publisher` on his PC.
 - **A double-click on a `.mcpb` file** opened Windows' "select which app" dialog on the
   laptop and installed nothing. The guide says so; nothing in this project sets a file type.
 - **A direct question answered without winperf.** "List each message of the Service Control

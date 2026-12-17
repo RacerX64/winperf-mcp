@@ -738,6 +738,37 @@ gave the same, with a draft that is not a pre-release. The skill's zip of `v0.14
 that of `v0.14.1` hold the same `SKILL.md` and differ in SHA-256: each entry of the zip is
 dated by the tagged commit.
 
+**Publishing to the MCP Registry** (0.14.1, 2026-12-17; by the owner's hand, after the
+release was published; no workflow does it). What is published is the release's own
+`server.json`, downloaded from the release and compared with its line in `SHA256SUMS.txt`
+first; never a release candidate's. A published record is immutable and is never removed:
+a mistake is a new version.
+
+- The tool is the registry's `mcp-publisher`, from the releases of
+  `github.com/modelcontextprotocol/registry`: a named release at least a day old (v1.8.34),
+  into a folder of its own, not on the PATH. It is not signed (`NotSigned`).
+- Its check: the archive's SHA-256 read three ways (`Get-FileHash`, GitHub's digest for
+  the asset, the release's checksums file). `gh attestation verify` finds nothing for it
+  (HTTP 404), so the release's `.sigstore.json` bundle was verified before unpacking, on
+  the same bytes, with sigstore-python 4.6.0 in Claude's sandbox:
+  `sigstore verify identity --offline --bundle <bundle> --cert-identity
+  "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.34"
+  --cert-oidc-issuer "https://token.actions.githubusercontent.com" <archive>`, which
+  printed "OK". It checks the certificate's chain to Sigstore's trust root, the identity,
+  the transparency log's inclusion proof and signed checkpoint, and the signature. The
+  trust root was the verifier's embedded copy, its SHA-256 equal to
+  `targets/trusted_root.json` of `sigstore/root-signing` that day. The limit: no update of
+  the trust root through TUF and no comparison with the live log (the sandbox cannot
+  reach Sigstore's server).
+- The steps: `mcp-publisher validate`; `mcp-publisher login github` (GitHub's device flow;
+  the application is "MCP Registry Login (Prod)", a GitHub App); `mcp-publisher publish`;
+  the registry's answer fetched from
+  `https://registry.modelcontextprotocol.io/v0.1/servers?search=<name>` and compared field
+  by field with `server.json`; `mcp-publisher logout`; the application's authorization
+  revoked on GitHub.
+- What 0.14.1's run showed: "server.json is valid"; "Successfully published"; one server
+  in the answer, its `server` object equal to the release's `server.json`, status active.
+
 **Still not shown by any run:**
 - that the environment refuses a run that is not for a `v*` tag: the rule is set, and
   nothing has tried it;
